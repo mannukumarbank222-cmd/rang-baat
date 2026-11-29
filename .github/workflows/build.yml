@@ -1,0 +1,58 @@
+name: Build Rang Baat APK
+on:
+  push:
+    branches: [ main ]
+    paths-ignore: [ 'README.md' ]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack uploaded source (src.tgz) and commit it
+        run: |
+          if [ -f src.tgz ]; then
+            tar xzf src.tgz
+            git rm -q src.tgz
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -q -m "Unpack source from src.tgz [skip ci]"
+            git push
+          fi
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v3
+        with: { gradle-version: '8.7' }
+      - name: Restore signing keystore
+        env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: |
+          test -n "$KEYSTORE_PASS" || { echo "KEYSTORE_PASS secret missing"; exit 1; }
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in signing.p12.enc -out "$RUNNER_TEMP/rangbaat.p12" -pass env:KEYSTORE_PASS
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/rangbaat.p12" >> "$GITHUB_ENV"
+      - name: Insert Firebase API key
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+        run: |
+          test -n "$FIREBASE_API_KEY" || { echo "FIREBASE_API_KEY secret missing"; exit 1; }
+          sed -i "s|__API_KEY__|$FIREBASE_API_KEY|" app/src/main/java/com/playrang/rangbaat/Config.java
+      - name: Build signed release
+        env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: gradle assembleRelease --stacktrace
+      - name: Verify
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/apksigner verify --print-certs "$APK"
+          cp "$APK" RangBaat.apk
+          rm -f "$RUNNER_TEMP/rangbaat.p12"
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: rangbaat-v1.0-build-${{ github.run_number }}
+          name: Rang Baat v1.0 (build ${{ github.run_number }})
+          body: "Rang Baat — Google लॉगिन, मैसेज और वीडियो कॉल।"
+          files: RangBaat.apk
