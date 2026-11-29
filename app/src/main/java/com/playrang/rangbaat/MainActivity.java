@@ -54,7 +54,6 @@ public class MainActivity extends Activity {
   private GoogleSignInClient gsc;
   private ListenerRegistration chatsReg;
   private final List<DocumentSnapshot> chats = new ArrayList<>();
-  private ChatAdapter adapter;
   private TextView empty;
 
   @Override protected void onCreate(Bundle b) {
@@ -114,7 +113,16 @@ public class MainActivity extends Activity {
     db.collection("users").document(u.getUid()).set(m, SetOptions.merge());
   }
 
-  // ---------- Home (chat list) ----------
+  // ---------- Home: tabs Chat / Log / Call ----------
+  private int tab = 0;
+  private final List<DocumentSnapshot> people = new ArrayList<>();
+  private final List<DocumentSnapshot> calls = new ArrayList<>();
+  private final Map<String, DocumentSnapshot> callMap = new HashMap<>();
+  private ListenerRegistration peopleReg, callsOutReg, callsInReg;
+  private TextView[] tabs;
+  private ListView list;
+  private RowAdapter rows;
+
   private void showHome() {
     FirebaseUser me = auth.getCurrentUser();
     saveProfile();
@@ -134,50 +142,143 @@ public class MainActivity extends Activity {
     bar.addView(menu);
     col.addView(bar);
 
+    LinearLayout tabBar = new LinearLayout(this);
+    tabBar.setBackgroundColor(Ui.PURPLE);
+    String[] names = {"💬 चैट", "👥 लोग", "📹 कॉल"};
+    tabs = new TextView[3];
+    for (int i = 0; i < 3; i++) {
+      final int k = i;
+      TextView t = Ui.text(this, names[i], 16, Color.WHITE);
+      t.setGravity(Gravity.CENTER);
+      t.setMinHeight(Ui.dp(this, 48));
+      t.setOnClickListener(v -> selectTab(k));
+      tabs[i] = t;
+      tabBar.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+    }
+    col.addView(tabBar);
+
     TextView meLine = Ui.text(this, "आप: " + (me.getEmail() != null ? me.getEmail() : ""), 13, Color.DKGRAY);
     meLine.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 4));
     col.addView(meLine);
 
     FrameLayout listWrap = new FrameLayout(this);
-    ListView list = new ListView(this);
+    list = new ListView(this);
     list.setDividerHeight(1);
-    adapter = new ChatAdapter();
-    list.setAdapter(adapter);
-    list.setOnItemClickListener((p, v, pos, id) -> openChat(chats.get(pos)));
+    list.setPadding(0, 0, 0, Ui.dp(this, 90));
+    list.setClipToPadding(false);
+    rows = new RowAdapter();
+    list.setAdapter(rows);
     listWrap.addView(list);
-    empty = Ui.text(this, "अभी कोई बातचीत नहीं है।\nनीचे ➕ दबाकर दोस्त का Gmail डालें।\n(दोस्त ने भी Rang Baat में लॉगिन किया हो)", 16, Color.GRAY);
+    empty = Ui.text(this, "", 16, Color.GRAY);
     empty.setGravity(Gravity.CENTER);
+    int ep = Ui.dp(this, 24);
+    empty.setPadding(ep, ep, ep, ep);
     listWrap.addView(empty, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     col.addView(listWrap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
     root.addView(col);
 
-    Button fab = Ui.button(this, "➕  नया चैट", Ui.PINK);
+    Button fab = Ui.button(this, "➕  Gmail से जोड़ें", Ui.PINK);
     FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 52), Gravity.BOTTOM | Gravity.END);
     fp.setMargins(0, 0, Ui.dp(this, 20), Ui.dp(this, 28));
     fab.setOnClickListener(v -> newChatDialog());
     root.addView(fab, fp);
     setContentView(root);
 
-    listenChats(me.getUid());
+    listenAll(me.getUid());
+    selectTab(0);
     askPermissions();
   }
 
-  private void listenChats(String uid) {
+  private void selectTab(int k) {
+    tab = k;
+    for (int i = 0; i < tabs.length; i++) {
+      tabs[i].setAlpha(i == k ? 1f : 0.6f);
+      tabs[i].setBackgroundColor(i == k ? Color.parseColor("#8E24AA") : Ui.PURPLE);
+    }
+    refresh();
+  }
+
+  private void refresh() {
+    if (rows == null) return;
+    rows.notifyDataSetChanged();
+    int n = rows.getCount();
+    String msg = tab == 0 ? "अभी कोई बातचीत नहीं है।\n👥 लोग टैब में किसी के सामने 💬 दबाएँ।"
+        : tab == 1 ? "अभी Rang Baat पर और कोई नहीं है।\nदोस्त को यह ऐप भेजें — वह Google से लॉगिन करते ही यहाँ दिखेगा।"
+        : "अभी कोई कॉल नहीं हुई।\nकिसी के सामने 📹 दबाकर वीडियो कॉल करें।";
+    empty.setText(msg);
+    empty.setVisibility(n == 0 ? View.VISIBLE : View.GONE);
+  }
+
+  private void listenAll(String uid) {
     if (chatsReg != null) chatsReg.remove();
     chatsReg = db.collection("chats").whereArrayContains("members", uid)
-        .addSnapshotListener((QuerySnapshot qs, com.google.firebase.firestore.FirebaseFirestoreException e) -> {
+        .addSnapshotListener((qs, e) -> {
           if (qs == null) return;
           chats.clear();
           chats.addAll(qs.getDocuments());
           Collections.sort(chats, (a, b) -> Long.compare(ts(b), ts(a)));
-          adapter.notifyDataSetChanged();
-          empty.setVisibility(chats.isEmpty() ? View.VISIBLE : View.GONE);
+          refresh();
         });
+    if (peopleReg != null) peopleReg.remove();
+    peopleReg = db.collection("users").limit(500).addSnapshotListener((qs, e) -> {
+      if (qs == null) return;
+      people.clear();
+      for (DocumentSnapshot d : qs.getDocuments()) if (!d.getId().equals(uid)) people.add(d);
+      Collections.sort(people, (a, b) -> String.valueOf(a.getString("name")).compareToIgnoreCase(String.valueOf(b.getString("name"))));
+      refresh();
+    });
+    if (callsOutReg != null) callsOutReg.remove();
+    if (callsInReg != null) callsInReg.remove();
+    callsOutReg = db.collection("calls").whereEqualTo("caller", uid).limit(100).addSnapshotListener((qs, e) -> mergeCalls(qs));
+    callsInReg = db.collection("calls").whereEqualTo("callee", uid).limit(100).addSnapshotListener((qs, e) -> mergeCalls(qs));
   }
 
-  private static long ts(DocumentSnapshot d) {
-    Long v = d.getLong("updated");
+  private void mergeCalls(QuerySnapshot qs) {
+    if (qs == null) return;
+    for (DocumentSnapshot d : qs.getDocuments()) callMap.put(d.getId(), d);
+    calls.clear();
+    calls.addAll(callMap.values());
+    Collections.sort(calls, (a, b) -> Long.compare(num(b, "created"), num(a, "created")));
+    refresh();
+  }
+
+  private static long num(DocumentSnapshot d, String f) {
+    Long v = d.getLong(f);
     return v == null ? 0 : v;
+  }
+
+  private static long ts(DocumentSnapshot d) { return num(d, "updated"); }
+
+  private String personName(String uid) {
+    for (DocumentSnapshot p : people) if (p.getId().equals(uid)) { String n = p.getString("name"); if (n != null) return n; }
+    return null;
+  }
+
+  void openChatWith(String uid, String name) {
+    FirebaseUser me = auth.getCurrentUser();
+    String id = Ui.chatId(me.getUid(), uid);
+    Map<String, Object> names = new HashMap<>();
+    names.put(me.getUid(), me.getDisplayName() != null ? me.getDisplayName() : "दोस्त");
+    names.put(uid, name);
+    Map<String, Object> c = new HashMap<>();
+    List<String> members = new ArrayList<>();
+    members.add(me.getUid()); members.add(uid);
+    c.put("members", members);
+    c.put("names", names);
+    db.collection("chats").document(id).set(c, SetOptions.merge()).addOnCompleteListener(t -> {
+      Intent i = new Intent(this, ChatActivity.class);
+      i.putExtra("other", uid);
+      i.putExtra("otherName", name);
+      startActivity(i);
+    });
+  }
+
+  void videoCall(String uid, String name) {
+    Intent i = new Intent(this, CallActivity.class);
+    i.putExtra("caller", true);
+    i.putExtra("other", uid);
+    i.putExtra("otherName", name);
+    startActivity(i);
   }
 
   private void openChat(DocumentSnapshot chat) {
@@ -223,22 +324,7 @@ public class MainActivity extends Activity {
       DocumentSnapshot u = qs.getDocuments().get(0);
       FirebaseUser me = auth.getCurrentUser();
       if (u.getId().equals(me.getUid())) { toast("यह आपका ही Gmail है 🙂"); return; }
-      String id = Ui.chatId(me.getUid(), u.getId());
-      Map<String, Object> names = new HashMap<>();
-      names.put(me.getUid(), me.getDisplayName() != null ? me.getDisplayName() : "दोस्त");
-      names.put(u.getId(), u.getString("name") != null ? u.getString("name") : email);
-      Map<String, Object> c = new HashMap<>();
-      List<String> members = new ArrayList<>();
-      members.add(me.getUid()); members.add(u.getId());
-      c.put("members", members);
-      c.put("names", names);
-      c.put("updated", System.currentTimeMillis());
-      db.collection("chats").document(id).set(c, SetOptions.merge()).addOnCompleteListener(t -> {
-        Intent i = new Intent(this, ChatActivity.class);
-        i.putExtra("other", u.getId());
-        i.putExtra("otherName", (String) names.get(u.getId()));
-        startActivity(i);
-      });
+      openChatWith(u.getId(), u.getString("name") != null ? u.getString("name") : email);
     }).addOnFailureListener(e -> toast("खोज नहीं हो पाई: " + e.getMessage()));
   }
 
@@ -248,7 +334,7 @@ public class MainActivity extends Activity {
       stopService(new Intent(this, CallWatchService.class));
       auth.signOut();
       gsc.signOut();
-      if (chatsReg != null) chatsReg.remove();
+      removeRegs();
       showLogin();
     }).show();
   }
@@ -277,28 +363,77 @@ public class MainActivity extends Activity {
     } catch (Exception ignored) { }
   }
 
+  private void removeRegs() {
+    for (ListenerRegistration r : new ListenerRegistration[]{chatsReg, peopleReg, callsOutReg, callsInReg}) if (r != null) r.remove();
+    chatsReg = peopleReg = callsOutReg = callsInReg = null;
+    callMap.clear(); calls.clear(); people.clear(); chats.clear();
+  }
+
   @Override protected void onDestroy() {
-    if (chatsReg != null) chatsReg.remove();
+    removeRegs();
     super.onDestroy();
   }
 
   private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
 
-  private class ChatAdapter extends BaseAdapter {
-    private final SimpleDateFormat fmt = new SimpleDateFormat("d MMM, h:mm a", new Locale("hi", "IN"));
-    @Override public int getCount() { return chats.size(); }
-    @Override public Object getItem(int i) { return chats.get(i); }
+  private class RowAdapter extends BaseAdapter {
+    private final SimpleDateFormat fmt = new SimpleDateFormat("d MMM, h:mm a", Locale.getDefault());
+    @Override public int getCount() { return tab == 0 ? chats.size() : tab == 1 ? people.size() : calls.size(); }
+    @Override public Object getItem(int i) { return i; }
     @Override public long getItemId(int i) { return i; }
+
+    private TextView iconBtn(String icon, int color, View.OnClickListener l) {
+      TextView b = Ui.text(MainActivity.this, icon, 22, Color.WHITE);
+      b.setGravity(Gravity.CENTER);
+      b.setBackground(Ui.round(MainActivity.this, color, 24));
+      b.setOnClickListener(l);
+      return b;
+    }
+
     @Override public View getView(int i, View cv, ViewGroup parent) {
+      String me = auth.getCurrentUser() != null ? auth.getCurrentUser().getUid() : "";
+      String uid, name, line, right;
+      View.OnClickListener rowClick;
+      if (tab == 0) {
+        DocumentSnapshot c = chats.get(i);
+        uid = otherUid(c, me);
+        String pn = personName(uid);
+        name = pn != null ? pn : nameOf(c, uid);
+        String last = c.getString("last");
+        line = last != null ? last : "बात शुरू करें 👋";
+        right = ts(c) > 0 ? fmt.format(new Date(ts(c))) : "";
+        rowClick = v -> openChat(c);
+      } else if (tab == 1) {
+        DocumentSnapshot p = people.get(i);
+        uid = p.getId();
+        name = p.getString("name") != null ? p.getString("name") : "दोस्त";
+        line = p.getString("email") != null ? p.getString("email") : "";
+        right = "";
+        final String n0 = name, u0 = uid;
+        rowClick = v -> openChatWith(u0, n0);
+      } else {
+        DocumentSnapshot c = calls.get(i);
+        boolean out = me.equals(c.getString("caller"));
+        uid = out ? c.getString("callee") : c.getString("caller");
+        String pn = personName(uid);
+        name = pn != null ? pn : (out ? "दोस्त" : String.valueOf(c.getString("callerName")));
+        String st = String.valueOf(c.getString("status"));
+        String what = "missed".equals(st) || "ringing".equals(st) ? (out ? "नहीं उठी" : "मिस्ड कॉल")
+            : "rejected".equals(st) ? "काटी गई" : "बात हुई";
+        line = (out ? "↗ की गई · " : "↙ आई · ") + what;
+        right = num(c, "created") > 0 ? fmt.format(new Date(num(c, "created"))) : "";
+        final String n0 = name, u0 = uid;
+        rowClick = v -> videoCall(u0, n0);
+      }
+      final String fUid = uid, fName = name;
+
       LinearLayout row = new LinearLayout(MainActivity.this);
       row.setOrientation(LinearLayout.HORIZONTAL);
       row.setGravity(Gravity.CENTER_VERTICAL);
-      int p = Ui.dp(MainActivity.this, 14);
+      int p = Ui.dp(MainActivity.this, 12);
       row.setPadding(p, p, p, p);
       row.setMinimumHeight(Ui.dp(MainActivity.this, 72));
-      DocumentSnapshot c = chats.get(i);
-      String me = auth.getCurrentUser() != null ? auth.getCurrentUser().getUid() : "";
-      String name = nameOf(c, otherUid(c, me));
+      row.setOnClickListener(rowClick);
       TextView av = Ui.text(MainActivity.this, name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(), 20, Color.WHITE);
       av.setGravity(Gravity.CENTER);
       av.setBackground(Ui.round(MainActivity.this, Ui.PURPLE, 24));
@@ -306,15 +441,21 @@ public class MainActivity extends Activity {
       row.addView(av, new LinearLayout.LayoutParams(s, s));
       LinearLayout t = new LinearLayout(MainActivity.this);
       t.setOrientation(LinearLayout.VERTICAL);
-      t.setPadding(p, 0, 0, 0);
+      t.setPadding(p, 0, p / 2, 0);
       TextView n = Ui.text(MainActivity.this, name, 17, Color.BLACK);
-      String last = c.getString("last");
-      TextView l = Ui.text(MainActivity.this, last != null ? last : "बात शुरू करें 👋", 14, Color.GRAY);
+      n.setSingleLine(true);
+      TextView l = Ui.text(MainActivity.this, line, 13, Color.GRAY);
       l.setSingleLine(true);
       t.addView(n); t.addView(l);
+      if (!right.isEmpty()) t.addView(Ui.text(MainActivity.this, right, 11, Color.GRAY));
       row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-      long u = ts(c);
-      if (u > 0) row.addView(Ui.text(MainActivity.this, fmt.format(new Date(u)), 11, Color.GRAY));
+      int b = Ui.dp(MainActivity.this, 46);
+      LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(b, b);
+      bp.setMargins(Ui.dp(MainActivity.this, 6), 0, 0, 0);
+      if (fUid != null) {
+        row.addView(iconBtn("💬", Ui.PURPLE, v -> openChatWith(fUid, fName)), bp);
+        row.addView(iconBtn("📹", Ui.GREEN, v -> videoCall(fUid, fName)), new LinearLayout.LayoutParams(bp));
+      }
       return row;
     }
   }
