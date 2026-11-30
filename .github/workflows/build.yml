@@ -2,7 +2,7 @@ name: Build Rang Baat APK
 on:
   push:
     branches: [ main ]
-    paths-ignore: [ 'README.md' ]
+    paths-ignore: [ 'README.md', 'game.tgz', 'railgame/**', '.github/workflows/build-game.yml' ]
   workflow_dispatch:
 permissions:
   contents: write
