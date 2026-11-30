@@ -43,6 +43,12 @@ final class Voice {
     h.post(() -> { queue.add(new String[]{lang, text}); next(); });
   }
 
+  private Runnable chimeHook;
+  void setChime(Runnable r) { chimeHook = r; }
+
+  /** queue the railway chime; the next announcement waits until it has rung. */
+  void chime() { h.post(() -> { queue.add(new String[]{"chime", ""}); next(); }); }
+
   void urgent(String text) {
     h.post(() -> {
       queue.clear();
@@ -56,6 +62,12 @@ final class Voice {
   private void next() {
     if (!ready || speaking || queue.isEmpty() || tts == null) return;
     String[] u = queue.poll();
+    if ("chime".equals(u[0])) {
+      speaking = true;
+      if (chimeHook != null) chimeHook.run();
+      h.postDelayed(() -> { speaking = false; next(); }, 2300);
+      return;
+    }
     Locale l = "en".equals(u[0]) ? EN : "pa".equals(u[0]) ? PA : HI;
     int r = tts.setLanguage(l);
     if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) { next(); return; }

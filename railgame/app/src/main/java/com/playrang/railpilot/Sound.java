@@ -42,6 +42,27 @@ final class Sound implements Runnable {
 
   void whistle() { whistleSamples = (int) (RATE * 1.4); }
 
+  private volatile int chimeT = -1;
+  /** the "ting-tong-ting" before a station announcement */
+  void chime() { chimeT = 0; }
+  private double chimeSample() {
+    if (chimeT < 0) return 0;
+    int t = chimeT++;
+    double[] notes = {783.99, 659.25, 523.25, 659.25};
+    int len = (int) (RATE * 0.42);
+    int idx = t / len;
+    if (idx >= notes.length + 2) { chimeT = -1; return 0; }
+    double out = 0;
+    for (int k = 0; k <= Math.min(idx, notes.length - 1); k++) {
+      int tt = t - k * len;
+      if (tt < 0) continue;
+      double env = Math.exp(-tt / (RATE * 0.55));
+      double ph = 2 * Math.PI * notes[k] * tt / RATE;
+      out += (Math.sin(ph) + 0.35 * Math.sin(2 * ph) + 0.12 * Math.sin(3 * ph)) * env;
+    }
+    return out * 0.16;
+  }
+
   @Override public void run() {
     short[] buf = new short[512];
     while (running) {
@@ -89,6 +110,7 @@ final class Sound implements Runnable {
           phW += (2600 + 120 * Math.sin(whistleSamples / 300.0)) / RATE; if (phW > 1) phW -= 1;
           s += Math.sin(2 * Math.PI * phW) * 0.18 * Math.min(1, whistleSamples / 2000.0);
         }
+        s += chimeSample();
         if (s > 1) s = 1; else if (s < -1) s = -1;
         buf[i] = (short) (s * 20000);
       }
