@@ -79,7 +79,7 @@ public class CallActivity extends Activity {
   private AudioTrack localAudio;
   private SurfaceViewRenderer remoteView, localView;
   private TextView status;
-  private boolean remoteSet, ended, micOn = true, camOn = true;
+  private boolean remoteSet, ended, micOn = true, camOn = true, audioOnly, speakerOn;
   private final List<IceCandidate> pending = new ArrayList<>();
   private AudioManager am;
   private int oldMode;
@@ -96,24 +96,27 @@ public class CallActivity extends Activity {
     other = getIntent().getStringExtra("other");
     otherName = getIntent().getStringExtra("otherName");
     callId = getIntent().getStringExtra("callId");
+    audioOnly = getIntent().getBooleanExtra("audio", false);
+    speakerOn = !audioOnly;
     db = FirebaseFirestore.getInstance();
     CallWatchService.inCall = true;
     buildUi();
     if (hasPerms()) start();
     else if (Build.VERSION.SDK_INT >= 23)
-      requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, RC);
+      requestPermissions(audioOnly ? new String[]{Manifest.permission.RECORD_AUDIO}
+          : new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, RC);
   }
 
   private boolean hasPerms() {
     if (Build.VERSION.SDK_INT < 23) return true;
-    return checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    return (audioOnly || checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
         && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
   }
 
   @Override public void onRequestPermissionsResult(int req, String[] p, int[] r) {
     super.onRequestPermissionsResult(req, p, r);
     if (hasPerms()) start();
-    else { Toast.makeText(this, "वीडियो कॉल के लिए कैमरा और माइक की अनुमति चाहिए", Toast.LENGTH_LONG).show(); hangup(); }
+    else { Toast.makeText(this, audioOnly ? "कॉल के लिए माइक की अनुमति चाहिए" : "वीडियो कॉल के लिए कैमरा और माइक की अनुमति चाहिए", Toast.LENGTH_LONG).show(); hangup(); }
   }
 
   private void buildUi() {
@@ -125,6 +128,28 @@ public class CallActivity extends Activity {
     FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.dp(this, 110), Ui.dp(this, 160), Gravity.TOP | Gravity.END);
     lp.setMargins(0, Ui.dp(this, 40), Ui.dp(this, 16), 0);
     root.addView(localView, lp);
+    if (audioOnly) {
+      remoteView.setVisibility(android.view.View.GONE);
+      localView.setVisibility(android.view.View.GONE);
+      root.setBackgroundColor(Color.parseColor("#2A0A3A"));
+      LinearLayout mid = new LinearLayout(this);
+      mid.setOrientation(LinearLayout.VERTICAL);
+      mid.setGravity(Gravity.CENTER);
+      String nm = otherName != null && !otherName.isEmpty() ? otherName : "दोस्त";
+      TextView av = Ui.text(this, nm.substring(0, 1).toUpperCase(), 54, Color.WHITE);
+      av.setGravity(Gravity.CENTER);
+      av.setBackground(Ui.round(this, Ui.PURPLE, 70));
+      int s = Ui.dp(this, 140);
+      mid.addView(av, new LinearLayout.LayoutParams(s, s));
+      TextView n = Ui.text(this, nm, 26, Color.WHITE);
+      n.setGravity(Gravity.CENTER);
+      n.setPadding(0, Ui.dp(this, 16), 0, 0);
+      mid.addView(n);
+      TextView k = Ui.text(this, "📞 ऑडियो कॉल", 15, Color.LTGRAY);
+      k.setGravity(Gravity.CENTER);
+      mid.addView(k);
+      root.addView(mid, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+    }
 
     status = Ui.text(this, (isCaller ? "कॉल लग रही है… " : "जुड़ रहे हैं… ") + (otherName != null ? otherName : ""), 18, Color.WHITE);
     status.setShadowLayer(4, 0, 0, Color.BLACK);
@@ -140,13 +165,18 @@ public class CallActivity extends Activity {
     final Button cam = Ui.button(this, "📷", Color.parseColor("#55FFFFFF"));
     Button flip = Ui.button(this, "🔄", Color.parseColor("#55FFFFFF"));
     Button end = Ui.button(this, "📞 काटें", Ui.RED);
+    final Button spk = Ui.button(this, speakerOn ? "🔊" : "🔈", Color.parseColor("#55FFFFFF"));
+    spk.setOnClickListener(v -> { speakerOn = !speakerOn; if (am != null) am.setSpeakerphoneOn(speakerOn); spk.setText(speakerOn ? "🔊" : "🔈"); });
     mic.setOnClickListener(v -> { micOn = !micOn; if (localAudio != null) localAudio.setEnabled(micOn); mic.setText(micOn ? "🎤" : "🔇"); });
     cam.setOnClickListener(v -> { camOn = !camOn; if (localVideo != null) localVideo.setEnabled(camOn); cam.setText(camOn ? "📷" : "🚫"); });
     flip.setOnClickListener(v -> { if (capturer != null) capturer.switchCamera(null); });
     end.setOnClickListener(v -> hangup());
     LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 56));
     bp.setMargins(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
-    bar.addView(mic, bp); bar.addView(cam, new LinearLayout.LayoutParams(bp)); bar.addView(flip, new LinearLayout.LayoutParams(bp)); bar.addView(end, new LinearLayout.LayoutParams(bp));
+    bar.addView(mic, bp);
+    if (audioOnly) bar.addView(spk, new LinearLayout.LayoutParams(bp));
+    else { bar.addView(cam, new LinearLayout.LayoutParams(bp)); bar.addView(flip, new LinearLayout.LayoutParams(bp)); }
+    bar.addView(end, new LinearLayout.LayoutParams(bp));
     root.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
     setContentView(root);
   }
@@ -155,7 +185,7 @@ public class CallActivity extends Activity {
     am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
     oldMode = am.getMode();
     am.setMode(AudioManager.MODE_IN_COMMUNICATION);
-    am.setSpeakerphoneOn(true);
+    am.setSpeakerphoneOn(speakerOn);
 
     egl = EglBase.create();
     remoteView.init(egl.getEglBaseContext(), null);
@@ -171,7 +201,7 @@ public class CallActivity extends Activity {
         .setVideoDecoderFactory(new DefaultVideoDecoderFactory(egl.getEglBaseContext()))
         .createPeerConnectionFactory();
 
-    capturer = makeCapturer();
+    capturer = audioOnly ? null : makeCapturer();
     if (capturer != null) {
       sth = SurfaceTextureHelper.create("cam", egl.getEglBaseContext());
       videoSource = factory.createVideoSource(false);
@@ -221,6 +251,7 @@ public class CallActivity extends Activity {
         c.put("callee", other);
         c.put("callerName", myName);
         c.put("status", "ringing");
+        c.put("type", audioOnly ? "audio" : "video");
         c.put("created", System.currentTimeMillis());
         Map<String, Object> o = new HashMap<>();
         o.put("type", sdp.type.canonicalForm());

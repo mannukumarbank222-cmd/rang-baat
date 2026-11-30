@@ -4,6 +4,14 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.app.Dialog;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.util.Base64;
+import android.widget.ImageView;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -38,6 +46,8 @@ public class ChatActivity extends Activity {
   private MsgAdapter adapter;
   private ListView list;
   private EditText input;
+  private static final int RC_IMG = 31;
+  private final Map<String, Bitmap> cache = new HashMap<>();
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
@@ -67,6 +77,18 @@ public class ChatActivity extends Activity {
     TextView video = Ui.text(this, "📹", 26, Color.WHITE);
     video.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 18), Ui.dp(this, 8));
     video.setContentDescription("वीडियो कॉल");
+    TextView audio = Ui.text(this, "📞", 24, Color.WHITE);
+    audio.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8));
+    audio.setContentDescription("ऑडियो कॉल");
+    audio.setOnClickListener(v -> {
+      Intent i = new Intent(this, CallActivity.class);
+      i.putExtra("audio", true);
+      i.putExtra("caller", true);
+      i.putExtra("other", other);
+      i.putExtra("otherName", otherName);
+      startActivity(i);
+    });
+    bar.addView(audio);
     video.setOnClickListener(v -> {
       Intent i = new Intent(this, CallActivity.class);
       i.putExtra("caller", true);
@@ -93,6 +115,16 @@ public class ChatActivity extends Activity {
     bottom.setBackgroundColor(Color.WHITE);
     int p = Ui.dp(this, 8);
     bottom.setPadding(p, p, p, p);
+    TextView photo = Ui.text(this, "🖼", 26, Color.DKGRAY);
+    photo.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 10), 0);
+    photo.setContentDescription("फोटो भेजें");
+    photo.setOnClickListener(v -> {
+      Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+      pick.setType("image/*");
+      try { startActivityForResult(Intent.createChooser(pick, "फोटो चुनें"), RC_IMG); }
+      catch (Exception e) { Toast.makeText(this, "फोटो नहीं खुल सकी", Toast.LENGTH_LONG).show(); }
+    });
+    bottom.addView(photo);
     input = new EditText(this);
     input.setHint("मैसेज लिखें…");
     input.setMaxLines(4);
@@ -119,10 +151,85 @@ public class ChatActivity extends Activity {
     String t = input.getText().toString().trim();
     if (t.isEmpty()) return;
     input.setText("");
-    long now = System.currentTimeMillis();
     Map<String, Object> m = new HashMap<>();
-    m.put("from", me);
     m.put("text", t);
+    post(m, t);
+  }
+
+  @Override protected void onActivityResult(int req, int res, Intent data) {
+    super.onActivityResult(req, res, data);
+    if (req != RC_IMG || res != RESULT_OK || data == null || data.getData() == null) return;
+    final Uri uri = data.getData();
+    Toast.makeText(this, "फोटो भेजी जा रही है…", Toast.LENGTH_SHORT).show();
+    new Thread(() -> {
+      String b64 = encode(uri);
+      runOnUiThread(() -> {
+        if (b64 == null) { Toast.makeText(this, "यह फोटो नहीं भेजी जा सकी", Toast.LENGTH_LONG).show(); return; }
+        Map<String, Object> m = new HashMap<>();
+        m.put("img", b64);
+        post(m, "📷 फोटो");
+      });
+    }).start();
+  }
+
+  /** Shrinks the photo to fit Firestore's free tier (well under 1 MB per message). */
+  private String encode(Uri uri) {
+    try {
+      BitmapFactory.Options o = new BitmapFactory.Options();
+      o.inJustDecodeBounds = true;
+      try (InputStream in = getContentResolver().openInputStream(uri)) { BitmapFactory.decodeStream(in, null, o); }
+      int sample = 1;
+      while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= 1024) sample *= 2;
+      BitmapFactory.Options o2 = new BitmapFactory.Options();
+      o2.inSampleSize = sample;
+      Bitmap bm;
+      try (InputStream in = getContentResolver().openInputStream(uri)) { bm = BitmapFactory.decodeStream(in, null, o2); }
+      if (bm == null) return null;
+      int max = Math.max(bm.getWidth(), bm.getHeight());
+      if (max > 1024) {
+        float f = 1024f / max;
+        bm = Bitmap.createScaledBitmap(bm, Math.round(bm.getWidth() * f), Math.round(bm.getHeight() * f), true);
+      }
+      int q = 75;
+      byte[] bytes;
+      do {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        bm.compress(Bitmap.CompressFormat.JPEG, q, out);
+        bytes = out.toByteArray();
+        q -= 15;
+      } while (bytes.length > 350_000 && q > 20);
+      if (bytes.length > 600_000) return null;
+      return Base64.encodeToString(bytes, Base64.NO_WRAP);
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
+  private Bitmap bitmapOf(DocumentSnapshot d) {
+    Bitmap b = cache.get(d.getId());
+    if (b != null) return b;
+    try {
+      byte[] bytes = Base64.decode(d.getString("img"), Base64.DEFAULT);
+      b = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+      if (b != null) cache.put(d.getId(), b);
+    } catch (Exception ignored) { }
+    return b;
+  }
+
+  private void showFull(Bitmap b) {
+    Dialog dlg = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+    ImageView iv = new ImageView(this);
+    iv.setImageBitmap(b);
+    iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    iv.setBackgroundColor(Color.BLACK);
+    iv.setOnClickListener(v -> dlg.dismiss());
+    dlg.setContentView(iv);
+    dlg.show();
+  }
+
+  private void post(Map<String, Object> m, String t) {
+    long now = System.currentTimeMillis();
+    m.put("from", me);
     m.put("t", now);
     // make sure the chat doc exists (both members) before writing the message
     Map<String, Object> c = new HashMap<>();
@@ -162,14 +269,27 @@ public class ChatActivity extends Activity {
       int p = Ui.dp(ChatActivity.this, 10);
       bubble.setPadding(p + 2, p - 2, p + 2, p - 4);
       bubble.setBackground(Ui.round(ChatActivity.this, mine ? Color.parseColor("#E1BEE7") : Color.WHITE, 14));
-      TextView t = Ui.text(ChatActivity.this, d.getString("text"), 16, Color.BLACK);
-      t.setTextIsSelectable(true);
+      View t;
+      if (d.getString("img") != null) {
+        ImageView iv = new ImageView(ChatActivity.this);
+        final Bitmap bm = bitmapOf(d);
+        iv.setImageBitmap(bm);
+        iv.setAdjustViewBounds(true);
+        iv.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.62f));
+        iv.setMaxHeight(Ui.dp(ChatActivity.this, 320));
+        if (bm != null) iv.setOnClickListener(x -> showFull(bm));
+        t = iv;
+      } else {
+        TextView tv = Ui.text(ChatActivity.this, d.getString("text"), 16, Color.BLACK);
+        tv.setTextIsSelectable(true);
+        tv.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.72f));
+        t = tv;
+      }
       Long ts = d.getLong("t");
       TextView time = Ui.text(ChatActivity.this, ts != null ? fmt.format(new Date(ts)) : "", 10, Color.GRAY);
       time.setGravity(Gravity.END);
       bubble.addView(t); bubble.addView(time);
       LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-      t.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.72f));
       row.addView(bubble, bp);
       return row;
     }

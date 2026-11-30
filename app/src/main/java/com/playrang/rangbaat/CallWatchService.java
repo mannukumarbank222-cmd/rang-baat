@@ -104,9 +104,11 @@ public class CallWatchService extends Service {
     i.putExtra("callId", d.getId());
     i.putExtra("otherName", d.getString("callerName"));
     i.putExtra("other", d.getString("caller"));
+    boolean audio = "audio".equals(d.getString("type"));
+    i.putExtra("audio", audio);
     PendingIntent pi = open(i, 7);
     Notification n = builder(App.CH_CALL).setSmallIcon(android.R.drawable.sym_call_incoming)
-        .setContentTitle("📹 " + d.getString("callerName") + " वीडियो कॉल कर रहे हैं")
+        .setContentTitle((audio ? "📞 " : "📹 ") + d.getString("callerName") + (audio ? " ऑडियो कॉल कर रहे हैं" : " वीडियो कॉल कर रहे हैं"))
         .setContentText("उठाने के लिए दबाएँ")
         .setCategory(Notification.CATEGORY_CALL)
         .setPriority(Notification.PRIORITY_MAX)

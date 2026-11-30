@@ -8,7 +8,9 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -31,6 +33,7 @@ import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.GoogleAuthProvider;
 import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.QuerySnapshot;
@@ -105,12 +108,25 @@ public class MainActivity extends Activity {
   private void saveProfile() {
     FirebaseUser u = auth.getCurrentUser();
     if (u == null) return;
-    Map<String, Object> m = new HashMap<>();
-    m.put("uid", u.getUid());
-    m.put("name", u.getDisplayName() != null ? u.getDisplayName() : "दोस्त");
-    m.put("email", u.getEmail() != null ? u.getEmail().toLowerCase(Locale.ROOT) : "");
-    m.put("photo", u.getPhotoUrl() != null ? u.getPhotoUrl().toString() : "");
-    db.collection("users").document(u.getUid()).set(m, SetOptions.merge());
+    final com.google.firebase.firestore.DocumentReference ref = db.collection("users").document(u.getUid());
+    final String photo = u.getPhotoUrl() != null ? u.getPhotoUrl().toString() : "";
+    ref.get().addOnCompleteListener(t -> {
+      DocumentSnapshot d = t.isSuccessful() ? t.getResult() : null;
+      String name = d != null && d.exists() && d.getString("name") != null ? d.getString("name")
+          : (u.getDisplayName() != null ? u.getDisplayName() : "दोस्त");
+      Map<String, Object> m = new HashMap<>();
+      m.put("uid", u.getUid());
+      m.put("name", name);
+      m.put("photo", photo);
+      ref.set(m);
+      myName = name;
+      if (meLine != null) meLine.setText("आप: " + name);
+    });
+    if (u.getEmail() != null) {
+      Map<String, Object> e = new HashMap<>();
+      e.put("uid", u.getUid());
+      db.collection("emails").document(u.getEmail().toLowerCase(Locale.ROOT)).set(e);
+    }
   }
 
   // ---------- Home: tabs Chat / Log / Call ----------
@@ -122,6 +138,10 @@ public class MainActivity extends Activity {
   private TextView[] tabs;
   private ListView list;
   private RowAdapter rows;
+  private TextView meLine;
+  private String myName;
+  private String query = "";
+  private final List<DocumentSnapshot> shown = new ArrayList<>();
 
   private void showHome() {
     FirebaseUser me = auth.getCurrentUser();
@@ -157,9 +177,24 @@ public class MainActivity extends Activity {
     }
     col.addView(tabBar);
 
-    TextView meLine = Ui.text(this, "आप: " + (me.getEmail() != null ? me.getEmail() : ""), 13, Color.DKGRAY);
-    meLine.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 4));
+    meLine = Ui.text(this, "आप: " + (myName != null ? myName : (me.getDisplayName() != null ? me.getDisplayName() : "")), 13, Color.DKGRAY);
+    meLine.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 2));
     col.addView(meLine);
+    EditText search = new EditText(this);
+    search.setHint("🔍 नाम से खोजें…");
+    search.setSingleLine(true);
+    search.setTextSize(15);
+    search.setBackground(Ui.round(this, Color.WHITE, 22));
+    int sp = Ui.dp(this, 14);
+    search.setPadding(sp, Ui.dp(this, 8), sp, Ui.dp(this, 8));
+    search.addTextChangedListener(new TextWatcher() {
+      @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
+      @Override public void onTextChanged(CharSequence c, int a, int b, int d) { }
+      @Override public void afterTextChanged(Editable e) { query = e.toString().trim().toLowerCase(Locale.ROOT); refresh(); }
+    });
+    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44));
+    slp.setMargins(Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 12), Ui.dp(this, 6));
+    col.addView(search, slp);
 
     FrameLayout listWrap = new FrameLayout(this);
     list = new ListView(this);
@@ -177,7 +212,7 @@ public class MainActivity extends Activity {
     col.addView(listWrap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
     root.addView(col);
 
-    Button fab = Ui.button(this, "➕  Gmail से जोड़ें", Ui.PINK);
+    Button fab = Ui.button(this, "➕  दोस्त जोड़ें", Ui.PINK);
     FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 52), Gravity.BOTTOM | Gravity.END);
     fp.setMargins(0, 0, Ui.dp(this, 20), Ui.dp(this, 28));
     fab.setOnClickListener(v -> newChatDialog());
@@ -200,8 +235,18 @@ public class MainActivity extends Activity {
 
   private void refresh() {
     if (rows == null) return;
+    shown.clear();
+    List<DocumentSnapshot> src = tab == 0 ? chats : tab == 1 ? people : calls;
+    String me = auth.getCurrentUser() != null ? auth.getCurrentUser().getUid() : "";
+    for (DocumentSnapshot d : src) {
+      if (query.isEmpty()) { shown.add(d); continue; }
+      String n = tab == 1 ? d.getString("name") : tab == 0 ? rowName(otherUid(d, me), nameOf(d, otherUid(d, me)))
+          : rowName(me.equals(d.getString("caller")) ? d.getString("callee") : d.getString("caller"), String.valueOf(d.getString("callerName")));
+      if (n != null && n.toLowerCase(Locale.ROOT).contains(query)) shown.add(d);
+    }
     rows.notifyDataSetChanged();
     int n = rows.getCount();
+    if (n == 0 && !query.isEmpty()) { empty.setText("\"" + query + "\" नाम से कोई नहीं मिला"); empty.setVisibility(View.VISIBLE); return; }
     String msg = tab == 0 ? "अभी कोई बातचीत नहीं है।\n👥 लोग टैब में किसी के सामने 💬 दबाएँ।"
         : tab == 1 ? "अभी Rang Baat पर और कोई नहीं है।\nदोस्त को यह ऐप भेजें — वह Google से लॉगिन करते ही यहाँ दिखेगा।"
         : "अभी कोई कॉल नहीं हुई।\nकिसी के सामने 📹 दबाकर वीडियो कॉल करें।";
@@ -249,6 +294,11 @@ public class MainActivity extends Activity {
 
   private static long ts(DocumentSnapshot d) { return num(d, "updated"); }
 
+  private String rowName(String uid, String fallback) {
+    String n = personName(uid);
+    return n != null ? n : fallback;
+  }
+
   private String personName(String uid) {
     for (DocumentSnapshot p : people) if (p.getId().equals(uid)) { String n = p.getString("name"); if (n != null) return n; }
     return null;
@@ -273,8 +323,11 @@ public class MainActivity extends Activity {
     });
   }
 
-  void videoCall(String uid, String name) {
+  void videoCall(String uid, String name) { startCall(uid, name, false); }
+
+  void startCall(String uid, String name, boolean audio) {
     Intent i = new Intent(this, CallActivity.class);
+    i.putExtra("audio", audio);
     i.putExtra("caller", true);
     i.putExtra("other", uid);
     i.putExtra("otherName", name);
@@ -312,31 +365,70 @@ public class MainActivity extends Activity {
     LinearLayout w = new LinearLayout(this);
     w.setPadding(p, p / 2, p, 0);
     w.addView(in, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    new AlertDialog.Builder(this).setTitle("नया चैट").setView(w)
+    TextView info = Ui.text(this, "जिस दोस्त से बात करनी है, उसका Gmail लिखें। उसने भी Rang Baat में Google से लॉगिन किया हो। Gmail किसी को दिखेगा नहीं, सिर्फ़ खोजने के काम आएगा।", 14, Color.DKGRAY);
+    w.setOrientation(LinearLayout.VERTICAL);
+    w.addView(info, 0);
+    new AlertDialog.Builder(this).setTitle("➕ दोस्त जोड़ें").setView(w)
         .setPositiveButton("खोजें", (d, x) -> findUser(in.getText().toString().trim().toLowerCase(Locale.ROOT)))
         .setNegativeButton("रद्द", null).show();
   }
 
   private void findUser(String email) {
     if (email.isEmpty()) return;
-    db.collection("users").whereEqualTo("email", email).limit(1).get().addOnSuccessListener(qs -> {
-      if (qs.isEmpty()) { toast("यह Gmail Rang Baat पर नहीं मिला। दोस्त से पहले ऐप में लॉगिन करवाएँ।"); return; }
-      DocumentSnapshot u = qs.getDocuments().get(0);
-      FirebaseUser me = auth.getCurrentUser();
-      if (u.getId().equals(me.getUid())) { toast("यह आपका ही Gmail है 🙂"); return; }
-      openChatWith(u.getId(), u.getString("name") != null ? u.getString("name") : email);
+    db.collection("emails").document(email).get().addOnSuccessListener(e -> {
+      String uid = e.exists() ? e.getString("uid") : null;
+      if (uid == null) { toast("यह Gmail Rang Baat पर नहीं मिला। दोस्त से पहले ऐप में लॉगिन करवाएँ।"); return; }
+      if (uid.equals(auth.getCurrentUser().getUid())) { toast("यह आपका ही Gmail है 🙂"); return; }
+      db.collection("users").document(uid).get().addOnCompleteListener(t -> {
+        String n = t.isSuccessful() && t.getResult() != null ? t.getResult().getString("name") : null;
+        openChatWith(uid, n != null ? n : "दोस्त");
+      });
     }).addOnFailureListener(e -> toast("खोज नहीं हो पाई: " + e.getMessage()));
   }
 
   private void showMenu() {
-    String[] items = {"लॉग आउट"};
+    String[] items = {"✏️ अपना नाम बदलें", "📤 ऐप दोस्तों को भेजें", "ℹ️ ऐप के बारे में", "🚪 लॉग आउट"};
     new AlertDialog.Builder(this).setItems(items, (d, w) -> {
-      stopService(new Intent(this, CallWatchService.class));
-      auth.signOut();
-      gsc.signOut();
-      removeRegs();
-      showLogin();
+      if (w == 0) renameDialog();
+      else if (w == 1) {
+        Intent s = new Intent(Intent.ACTION_SEND);
+        s.setType("text/plain");
+        s.putExtra(Intent.EXTRA_TEXT, "Rang Baat पर मुझसे मैसेज, ऑडियो और वीडियो कॉल पर बात करो। ऐप यहाँ से डाउनलोड करें:\nhttps://github.com/mannukumarbank222-cmd/rang-baat/releases/latest");
+        startActivity(Intent.createChooser(s, "ऐप भेजें"));
+      } else if (w == 2) {
+        String v = "";
+        try { v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
+        new AlertDialog.Builder(this).setTitle("Rang Baat " + v)
+            .setMessage("PlayRang Technologies का मुफ़्त ऐप।\n\n💬 मैसेज और 🖼 फोटो\n📞 ऑडियो कॉल\n📹 वीडियो कॉल\n\nदूसरों को सिर्फ़ आपका नाम दिखता है, Gmail नहीं।")
+            .setPositiveButton("ठीक है", null).show();
+      } else {
+        stopService(new Intent(this, CallWatchService.class));
+        auth.signOut();
+        gsc.signOut();
+        removeRegs();
+        showLogin();
+      }
     }).show();
+  }
+
+  private void renameDialog() {
+    final EditText in = new EditText(this);
+    in.setText(myName != null ? myName : "");
+    in.setSingleLine(true);
+    int p = Ui.dp(this, 20);
+    LinearLayout w = new LinearLayout(this);
+    w.setPadding(p, p / 2, p, 0);
+    w.addView(in, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    new AlertDialog.Builder(this).setTitle("आपका नाम (सबको यही दिखेगा)").setView(w)
+        .setPositiveButton("सेव करें", (d, x) -> {
+          String n = in.getText().toString().trim();
+          if (n.isEmpty()) return;
+          if (n.length() > 40) n = n.substring(0, 40);
+          final String name = n;
+          db.collection("users").document(auth.getCurrentUser().getUid()).update("name", name)
+              .addOnSuccessListener(v -> { myName = name; meLine.setText("आप: " + name); toast("नाम बदल गया ✔"); })
+              .addOnFailureListener(e -> toast("नाम नहीं बदला: " + e.getMessage()));
+        }).setNegativeButton("रद्द", null).show();
   }
 
   private void askPermissions() {
@@ -378,12 +470,12 @@ public class MainActivity extends Activity {
 
   private class RowAdapter extends BaseAdapter {
     private final SimpleDateFormat fmt = new SimpleDateFormat("d MMM, h:mm a", Locale.getDefault());
-    @Override public int getCount() { return tab == 0 ? chats.size() : tab == 1 ? people.size() : calls.size(); }
+    @Override public int getCount() { return shown.size(); }
     @Override public Object getItem(int i) { return i; }
     @Override public long getItemId(int i) { return i; }
 
     private TextView iconBtn(String icon, int color, View.OnClickListener l) {
-      TextView b = Ui.text(MainActivity.this, icon, 22, Color.WHITE);
+      TextView b = Ui.text(MainActivity.this, icon, 19, Color.WHITE);
       b.setGravity(Gravity.CENTER);
       b.setBackground(Ui.round(MainActivity.this, color, 24));
       b.setOnClickListener(l);
@@ -395,7 +487,7 @@ public class MainActivity extends Activity {
       String uid, name, line, right;
       View.OnClickListener rowClick;
       if (tab == 0) {
-        DocumentSnapshot c = chats.get(i);
+        DocumentSnapshot c = shown.get(i);
         uid = otherUid(c, me);
         String pn = personName(uid);
         name = pn != null ? pn : nameOf(c, uid);
@@ -404,15 +496,15 @@ public class MainActivity extends Activity {
         right = ts(c) > 0 ? fmt.format(new Date(ts(c))) : "";
         rowClick = v -> openChat(c);
       } else if (tab == 1) {
-        DocumentSnapshot p = people.get(i);
+        DocumentSnapshot p = shown.get(i);
         uid = p.getId();
         name = p.getString("name") != null ? p.getString("name") : "दोस्त";
-        line = p.getString("email") != null ? p.getString("email") : "";
+        line = "Rang Baat पर है";
         right = "";
         final String n0 = name, u0 = uid;
         rowClick = v -> openChatWith(u0, n0);
       } else {
-        DocumentSnapshot c = calls.get(i);
+        DocumentSnapshot c = shown.get(i);
         boolean out = me.equals(c.getString("caller"));
         uid = out ? c.getString("callee") : c.getString("caller");
         String pn = personName(uid);
@@ -420,10 +512,11 @@ public class MainActivity extends Activity {
         String st = String.valueOf(c.getString("status"));
         String what = "missed".equals(st) || "ringing".equals(st) ? (out ? "नहीं उठी" : "मिस्ड कॉल")
             : "rejected".equals(st) ? "काटी गई" : "बात हुई";
-        line = (out ? "↗ की गई · " : "↙ आई · ") + what;
+        boolean au = "audio".equals(c.getString("type"));
+        line = (au ? "📞 " : "📹 ") + (out ? "↗ की गई · " : "↙ आई · ") + what;
         right = num(c, "created") > 0 ? fmt.format(new Date(num(c, "created"))) : "";
         final String n0 = name, u0 = uid;
-        rowClick = v -> videoCall(u0, n0);
+        rowClick = v -> startCall(u0, n0, au);
       }
       final String fUid = uid, fName = name;
 
@@ -449,12 +542,13 @@ public class MainActivity extends Activity {
       t.addView(n); t.addView(l);
       if (!right.isEmpty()) t.addView(Ui.text(MainActivity.this, right, 11, Color.GRAY));
       row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-      int b = Ui.dp(MainActivity.this, 46);
+      int b = Ui.dp(MainActivity.this, 42);
       LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(b, b);
       bp.setMargins(Ui.dp(MainActivity.this, 6), 0, 0, 0);
       if (fUid != null) {
         row.addView(iconBtn("💬", Ui.PURPLE, v -> openChatWith(fUid, fName)), bp);
-        row.addView(iconBtn("📹", Ui.GREEN, v -> videoCall(fUid, fName)), new LinearLayout.LayoutParams(bp));
+        row.addView(iconBtn("📞", Color.parseColor("#1565C0"), v -> startCall(fUid, fName, true)), new LinearLayout.LayoutParams(bp));
+        row.addView(iconBtn("📹", Ui.GREEN, v -> startCall(fUid, fName, false)), new LinearLayout.LayoutParams(bp));
       }
       return row;
     }

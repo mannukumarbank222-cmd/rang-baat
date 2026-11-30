@@ -29,6 +29,7 @@ public class IncomingCallActivity extends Activity {
     callId = getIntent().getStringExtra("callId");
     final String name = getIntent().getStringExtra("otherName");
     final String other = getIntent().getStringExtra("other");
+    final boolean audio = getIntent().getBooleanExtra("audio", false);
 
     LinearLayout l = new LinearLayout(this);
     l.setOrientation(LinearLayout.VERTICAL);
@@ -36,11 +37,11 @@ public class IncomingCallActivity extends Activity {
     l.setBackgroundColor(Color.parseColor("#2A0A3A"));
     int p = Ui.dp(this, 28);
     l.setPadding(p, p, p, p);
-    TextView icon = Ui.text(this, "📹", 64, Color.WHITE);
+    TextView icon = Ui.text(this, audio ? "📞" : "📹", 64, Color.WHITE);
     icon.setGravity(Gravity.CENTER);
     TextView n = Ui.text(this, name != null ? name : "दोस्त", 30, Color.WHITE);
     n.setGravity(Gravity.CENTER);
-    TextView s = Ui.text(this, "वीडियो कॉल आ रही है…", 18, Color.LTGRAY);
+    TextView s = Ui.text(this, audio ? "ऑडियो कॉल आ रही है…" : "वीडियो कॉल आ रही है…", 18, Color.LTGRAY);
     s.setGravity(Gravity.CENTER);
     s.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 48));
     l.addView(icon); l.addView(n); l.addView(s);
@@ -63,6 +64,7 @@ public class IncomingCallActivity extends Activity {
     yes.setOnClickListener(v -> {
       Intent i = new Intent(this, CallActivity.class);
       i.putExtra("caller", false);
+      i.putExtra("audio", audio);
       i.putExtra("callId", callId);
       i.putExtra("other", other);
       i.putExtra("otherName", name);
