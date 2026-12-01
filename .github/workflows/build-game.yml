@@ -37,8 +37,9 @@ jobs:
         run: |
           mkdir -v -p ~/.local/share/godot/export_templates/ ~/.config/
           [ -d ~/.config/godot ] || mv /root/.config/godot ~/.config/godot || true
-          [ -d ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable ] || mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable || true
-          ls ~/.local/share/godot/export_templates/
+          ls -la /root/.local/share/godot/export_templates/ || true
+          for T in /root/.local/share/godot/export_templates/*; do cp -r "$T" ~/.local/share/godot/export_templates/; done
+          ls -la ~/.local/share/godot/export_templates/*
       - name: Restore signing keystore
         env:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
