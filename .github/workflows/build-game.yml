@@ -1,4 +1,4 @@
-name: Build Rail Pilot APK
+name: Build Rail game APK
 on:
   push:
     branches: [ main ]
@@ -7,13 +7,14 @@ on:
 permissions:
   contents: write
 jobs:
-  build:
+  unpack:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Unpack uploaded game source (game.tgz) and commit it
         run: |
           if [ -f game.tgz ]; then
+            rm -rf railgame
             mkdir -p railgame
             tar xzf game.tgz -C railgame
             git rm -q game.tgz
@@ -23,31 +24,46 @@ jobs:
             git commit -q -m "Unpack game source [skip ci]"
             git push
           fi
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
-      - uses: gradle/actions/setup-gradle@v3
-        with: { gradle-version: '8.7' }
+  build:
+    needs: unpack
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Godot templates and editor settings
+        run: |
+          mkdir -v -p ~/.local/share/godot/export_templates/ ~/.config/
+          [ -d ~/.config/godot ] || mv /root/.config/godot ~/.config/godot || true
+          [ -d ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable ] || mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable || true
+          ls ~/.local/share/godot/export_templates/
       - name: Restore signing keystore
         env:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
         run: |
+          which openssl || (apt-get update && apt-get install -y openssl)
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in signing.p12.enc -out "$RUNNER_TEMP/rp.p12" -pass env:KEYSTORE_PASS
-          echo "KEYSTORE_FILE=$RUNNER_TEMP/rp.p12" >> "$GITHUB_ENV"
-      - name: Build signed release
+      - name: Import and export
         env:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
-        run: cd railgame && gradle assembleRelease --stacktrace
-      - name: Verify
         run: |
-          APK=railgame/app/build/outputs/apk/release/app-release.apk
-          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          $BT/apksigner verify "$APK"
-          cp "$APK" RailPilot.apk
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/rp.p12"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER=rangbaat
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEYSTORE_PASS"
+          cd railgame
+          mkdir -p build
+          timeout 600 godot --headless --import || timeout 600 godot --headless --editor --quit || true
+          godot --headless --verbose --export-release "Android" build/VandeBharatPilot.apk 2>&1 | tail -60
+          ls -la build
+          test -f build/VandeBharatPilot.apk
+          cp build/VandeBharatPilot.apk ../VandeBharatPilot.apk
           rm -f "$RUNNER_TEMP/rp.p12"
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: railpilot-build-${{ github.run_number }}
-          name: Rail Pilot (build ${{ github.run_number }})
-          body: "रेल पायलट — 15909 अवध असम एक्सप्रेस, बरौनी से बठिंडा।"
-          files: RailPilot.apk
+          tag_name: vbpilot-build-${{ github.run_number }}
+          name: Vande Bharat Pilot (build ${{ github.run_number }})
+          body: "वन्दे भारत पायलट — पटना से नई दिल्ली (02251) और कटरा (22439)।"
+          files: VandeBharatPilot.apk
           make_latest: false
