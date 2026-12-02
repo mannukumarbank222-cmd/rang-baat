@@ -60,11 +60,19 @@ jobs:
           ls -la build
           test -f build/VandeBharatPilot.apk
           cp build/VandeBharatPilot.apk ../VandeBharatPilot.apk
+          mkdir -p build/win
+          godot --headless --export-release "Windows Desktop" build/win/VandeBharatPilot.exe 2>&1 | tail -20 || true
+          (apt-get install -y zip >/dev/null 2>&1 || (apt-get update >/dev/null && apt-get install -y zip >/dev/null)) || true
+          if [ -f build/win/VandeBharatPilot.exe ]; then (cd build/win && zip -q -r ../../../VandeBharatPilot-Windows.zip .); fi
+          ls -la .. | grep -i vande || true
           rm -f "$RUNNER_TEMP/rp.p12"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: vbpilot-build-${{ github.run_number }}
           name: Vande Bharat Pilot (build ${{ github.run_number }})
           body: "वन्दे भारत पायलट — पटना से नई दिल्ली (02251) और कटरा (22439)।"
-          files: VandeBharatPilot.apk
+          files: |
+            VandeBharatPilot.apk
+            VandeBharatPilot-Windows.zip
+          fail_on_unmatched_files: false
           make_latest: false
