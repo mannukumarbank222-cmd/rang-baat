@@ -51,6 +51,7 @@ func chime() -> void: chime_t = 0.0
 func whistle() -> void: whistle_t = 0.0
 
 func say(lang: String, text: String) -> void:
+	if queue.size() > 5: queue.pop_front()
 	queue.append([lang, text])
 
 func announce(lines: Array) -> void:
@@ -58,15 +59,12 @@ func announce(lines: Array) -> void:
 	for l in lines: queue.append(l)
 
 func urgent(text: String) -> void:
-	if tts_ok:
-		DisplayServer.tts_stop()
+	# never call tts_stop(): on some phones it blocks the touch input thread
 	queue.clear()
 	queue.append(["hi", text])
-	wait_until = 0
 
 func _speech(now: float) -> void:
 	if queue.is_empty() or now < wait_until: return
-	if tts_ok and DisplayServer.tts_is_speaking(): return
 	var it = queue.pop_front()
 	if it[0] == "chime":
 		chime()
@@ -77,7 +75,8 @@ func _speech(now: float) -> void:
 		if v == "" and voices.size() > 0: v = voices.values()[0]
 		if v != "":
 			DisplayServer.tts_speak(it[1], v, 90, 1.0, 0.95)
-	wait_until = now + 0.4
+	# no per-frame tts_is_speaking() polling (JNI lock on Android); estimate the length instead
+	wait_until = now + 1.0 + it[1].length() * 0.075
 
 func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0

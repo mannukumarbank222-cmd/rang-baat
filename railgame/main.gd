@@ -107,6 +107,70 @@ func _ready() -> void:
 		_shots()
 	if "--simtest" in OS.get_cmdline_user_args():
 		_simtest()
+	if "--chaos" in OS.get_cmdline_user_args():
+		_chaos()
+	if "--sweep" in OS.get_cmdline_user_args():
+		_sweep()
+
+func _chaos() -> void:
+	start_from(int(OS.get_cmdline_user_args()[1]) if OS.get_cmdline_user_args().size() > 1 else 0, false)
+	var rng := RandomNumberGenerator.new(); rng.seed = 5
+	var end_m := Route.km(Route.count() - 1) * 1000.0
+	var n := 0
+	while s < end_m - 100 and n < 60000:
+		n += 1
+		if phase == HALT:
+			if not doors_cmd and not guard_given: hud._doors()
+			if close_asked and doors_cmd: hud._doors()
+			for k in 40: _step(0.25)
+			if guard_given or n % 50 == 0:
+				phase = RUN
+				target = mini(target, Route.count() - 1)
+			continue
+		if phase == SPAD or phase == DONE: phase = RUN
+		v = rng.randf_range(5, 36); power = rng.randf(); brake = 0.0 if rng.randf() < 0.7 else rng.randf()
+		vcd_t = rng.randf_range(0, 90)
+		for k in 8: _step(0.25)
+		_process(0.05)
+		if n % 2000 == 0:
+			print("km ", s / 1000.0, " target ", target, " phase ", phase)
+			await get_tree().process_frame
+	print("CHAOS DONE ", n, " km ", s / 1000.0)
+	get_tree().quit()
+
+func _sweep() -> void:
+	var st0 := 7 if "--leg2" in OS.get_cmdline_user_args() else 0
+	start_from(st0, false)
+	for f in 10: await get_tree().process_frame
+	hud._doors()
+	time_scale = 8
+	for f in 400:
+		await get_tree().process_frame
+		if close_asked and doors_cmd: hud._doors()
+		if guard_given: break
+	print("LEG2 guard=", guard_given, " clock=", Route.hhmm(clock), " phase=", phase)
+	brake = 0; power = 1.0
+	for f in 600:
+		await get_tree().process_frame
+		vcd_t = 0
+		if v * 3.6 > _limit_now() - 5: power = 0.0
+		else: power = 1.0
+	print("DRIVE s=", s / 1000.0, " v=", v * 3.6, " phase=", phase, " clock=", Route.hhmm(clock), " msg=", msg)
+	time_scale = 1
+	for g in signals: g["held"] = false
+	var end_m := Route.km(Route.count() - 1) * 1000.0
+	var x := s
+	var n := 0
+	while x < end_m:
+		x += 150.0
+		s = x; v = 30.0; phase = RUN; clock = 1795.0 + (x - Route.km(7) * 1000.0) / 15000.0; emergency = false; kavach = false; power = 1.0; brake = 0.0; vcd_t = 0
+		for g in signals: g["held"] = false
+		_process(0.05)
+		await get_tree().process_frame
+		n += 1
+		if n % 500 == 0: print("km ", s / 1000.0, " phase ", phase, " clock ", Route.hhmm(clock))
+	print("SWEEP DONE ", n)
+	get_tree().quit()
 
 func _simtest() -> void:
 	start_from(0, false)
@@ -177,7 +241,7 @@ func _make_environment() -> void:
 	add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 140
+	sun.directional_shadow_max_distance = 90
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.light_energy = 1.2
 	add_child(sun)
