@@ -11,6 +11,10 @@ var speed := 0.0      # m/s
 var power := 0.0      # 0..1
 var brake := 0.0
 var horn := false
+var horn_type := 0
+const HORNS := [[311.0, 392.0, 0.0], [440.0, 554.0, 659.0], [233.0, 277.0, 0.0], [349.0, 440.0, 523.0]]
+const HORN_NAMES := ["हॉर्न 1", "हॉर्न 2", "हॉर्न 3", "हॉर्न 4"]
+var ph_h3 := 0.0
 var beep := false
 var door_beep := false
 var tunnel := false
@@ -31,7 +35,7 @@ func _ready() -> void:
 	player = AudioStreamPlayer.new()
 	var g := AudioStreamGenerator.new()
 	g.mix_rate = RATE
-	g.buffer_length = 0.15
+	g.buffer_length = 0.25
 	player.stream = g
 	add_child(player)
 	player.play()
@@ -79,7 +83,7 @@ func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	_speech(now)
 	if pb == null: return
-	var n := pb.get_frames_available()
+	var n := mini(pb.get_frames_available(), int(RATE * 0.06))
 	var kmh := speed * 3.6
 	var mf := 180.0 + kmh * 11.0          # traction motor whine
 	var mamp := 0.05 + power * 0.12 + (brake * 0.06 if kmh > 3 else 0.0)
@@ -98,9 +102,14 @@ func _process(delta: float) -> void:
 		s += lp * roll * 1.6 + lp2 * hiss
 		s += lp * passing * 1.4
 		if horn:
-			ph_h1 = fmod(ph_h1 + 311.0 / RATE, 1.0)
-			ph_h2 = fmod(ph_h2 + 392.0 / RATE, 1.0)
-			s += (_saw(ph_h1) + _saw(ph_h2)) * 0.09
+			var hz: Array = HORNS[horn_type]
+			ph_h1 = fmod(ph_h1 + hz[0] / RATE, 1.0)
+			ph_h2 = fmod(ph_h2 + hz[1] / RATE, 1.0)
+			var hs: float = _saw(ph_h1) + _saw(ph_h2)
+			if hz[2] > 0.0:
+				ph_h3 = fmod(ph_h3 + hz[2] / RATE, 1.0)
+				hs += _saw(ph_h3)
+			s += hs * 0.08
 		if beep or door_beep:
 			var on := fmod(t, 0.5) < (0.25 if door_beep else 0.12)
 			if on:

@@ -54,13 +54,13 @@ func build() -> void:
 		# coach number on both sides
 		var code: String = Route.COACHES[i]
 		for sd in [-1.0, 1.0]:
-			var l := Mat.label(code, 64, Color(0.1, 0.15, 0.4))
+			var l := Mat.label(code, 64, Color(1, 1, 1))
 			l.position = Vector3(sd * 1.64, 3.35, 4.2 if i > 0 else 11.0)
 			l.rotation_degrees = Vector3(0, 90 * sd, 0)
 			c.add_child(l)
 		if i == 0 or i == CARS - 1:
 			for sd in [-1.0, 1.0]:
-				var l := Mat.label("वन्दे भारत", 80, Color(0.05, 0.2, 0.6))
+				var l := Mat.label("वन्दे भारत", 80, Color(1, 1, 1))
 				l.position = Vector3(sd * 1.64, 1.64, 14.0 if i == 0 else 9.0)
 				l.rotation_degrees = Vector3(0, 90 * sd, 0)
 				c.add_child(l)

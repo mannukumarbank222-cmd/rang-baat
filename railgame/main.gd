@@ -365,9 +365,9 @@ func _step(dt: float) -> void:
 	# vigilance
 	if v > 1: vcd_t += dt
 	else: vcd_t = 0
-	if vcd_t > 70 and not vcd_alarm:
-		vcd_alarm = true; _say("VCD बटन दबाइए!")
-	if vcd_alarm and vcd_t > 80:
+	if vcd_t > 60 and not vcd_alarm:
+		vcd_alarm = true; _say("VCD बटन दबाइए! (कोई भी बटन/लीवर छूने से भी चलेगा)")
+	if vcd_alarm and vcd_t > 75:
 		emergency = true; vcd_alarm = false; vcd_t = 0; score -= 50
 		audio.urgent("सतर्कता बटन नहीं दबाया। आपातकालीन ब्रेक।")
 		_say("VCD नहीं दबाया: इमरजेंसी ब्रेक (-50)")
@@ -383,12 +383,18 @@ func _step(dt: float) -> void:
 	if power > 0.05 and not _traction_ok() and doors_cmd and msg_until < sim_t:
 		_say("दरवाज़े खुले हैं: ट्रैक्शन बंद (डोर इंटरलॉक)")
 	var res := (14e3 + 9 * v * v * 3.6) if v > 0.01 else 0.0
-	var dec := brake_act * 0.95 + (0.35 if emergency else 0.0)
+	if power > 0.05 and brake_act >= 0.15 and not emergency and msg_until < sim_t:
+		_say("ब्रेक लगा है: पावर कटा हुआ है — चलाने के लिए ब्रेक 0% कीजिए")
+	var dec := brake_act * 1.15 + (0.35 if emergency else 0.0)
 	var a := (F - res) / MASS - (dec if v > 0 else 0.0)
 	v = maxf(0.0, v + a * dt)
+	# brakes hold the train once it has (almost) stopped: no creeping
+	if F == 0.0 and brake_act > 0.05 and v < 0.6: v = 0.0
 	s += v * dt
 	moved += v * dt
-	if emergency and v == 0.0: emergency = false
+	if emergency and v == 0.0:
+		emergency = false; power = 0.0
+		_say("गाड़ी रुक गई। अब ब्रेक छोड़कर पावर दीजिए।")
 	# --- limits & Kavach ---
 	var lim := _limit_now()
 	var kmh := v * 3.6

@@ -22,6 +22,7 @@ func _layout() -> void:
 	rects["brake"] = Rect2(W * 0.913, H * 0.3, W * 0.075, H * 0.62)
 	var by := H * 0.84; var bh := H * 0.13; var bw := W * 0.095
 	rects["horn"] = Rect2(W * 0.11, by, bw, bh)
+	rects["htype"] = Rect2(W * 0.11, by - bh * 0.62, bw, bh * 0.55)
 	rects["doors"] = Rect2(W * 0.215, by, bw * 1.25, bh)
 	rects["vcd"] = Rect2(W * 0.345, by, bw * 0.8, bh)
 	rects["cam"] = Rect2(W * 0.585, by, bw * 1.1, bh)
@@ -118,6 +119,7 @@ func _draw() -> void:
 	_text("km/h", Vector2(sc.x - rr, sc.y + u * 6.2), int(u * 2.4), Color(0.7, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, rr * 2)
 	# --- buttons ---
 	_button("horn", "हॉर्न", Color(0.15, 0.3, 0.5, 0.85))
+	_button("htype", m.audio.HORN_NAMES[m.audio.horn_type] + "  >", Color(0.12, 0.2, 0.32, 0.8))
 	var door_label := "दरवाज़े खोलें"
 	var dcol := Color(0.15, 0.45, 0.3, 0.85)
 	if m.doors_cmd: door_label = "दरवाज़े बंद करें"; dcol = Color(0.6, 0.35, 0.1, 0.9)
@@ -166,7 +168,9 @@ func _input(ev: InputEvent) -> void:
 		if ev.pressed:
 			var role := _hit(p)
 			touches[ev.index] = role
+			if role != "": main.vcd_t = 0; main.vcd_alarm = false
 			match role:
+				"htype": main.audio.horn_type = (main.audio.horn_type + 1) % 4; main._say(main.audio.HORN_NAMES[main.audio.horn_type] + " चुना गया")
 				"power": main.power = _snap(_lever_value("power", p.y))
 				"brake": main.brake = _snap(_lever_value("brake", p.y)); main.vcd_t = 0
 				"horn": main.audio.horn = true; main.vcd_t = 0
@@ -184,8 +188,8 @@ func _input(ev: InputEvent) -> void:
 	elif ev is InputEventScreenDrag:
 		var role: String = touches.get(ev.index, "x")
 		match role:
-			"power": main.power = _snap(_lever_value("power", ev.position.y)); main.vcd_t = 0
-			"brake": main.brake = _snap(_lever_value("brake", ev.position.y)); main.vcd_t = 0
+			"power": main.power = _snap(_lever_value("power", ev.position.y)); main.vcd_t = 0; main.vcd_alarm = false
+			"brake": main.brake = _snap(_lever_value("brake", ev.position.y)); main.vcd_t = 0; main.vcd_alarm = false
 			"":
 				var d: Vector2 = ev.relative
 				main.look_yaw = wrapf(main.look_yaw - d.x / size.x * 3.0, -PI, PI)
@@ -195,7 +199,7 @@ func _snap(x: float) -> float:
 	return round(x * 20.0) / 20.0
 
 func _hit(p: Vector2) -> String:
-	for k in ["power", "brake", "horn", "doors", "vcd", "cam", "ff", "eb", "pause", "menu"]:
+	for k in ["power", "brake", "htype", "horn", "doors", "vcd", "cam", "ff", "eb", "pause", "menu"]:
 		if _r(k).grow(6).has_point(p): return k
 	return ""
 

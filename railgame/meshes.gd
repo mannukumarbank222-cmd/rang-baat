@@ -113,8 +113,8 @@ static func begin() -> SurfaceTool:
 # ------------------------------------------------------------------ Vande Bharat car
 const VB_W := 1.62
 const VB_LEN := 23.0
-const WHITE := Color(0.95, 0.95, 0.96)
-const VB_BLUE := Color(0.05, 0.22, 0.62)
+const WHITE := Color(0.97, 0.42, 0.06)  # bhagwa (saffron) all over
+const VB_BLUE := Color(0.86, 0.33, 0.04)  # deeper saffron accent
 const GLASS := Color(0.04, 0.06, 0.1)
 const SKIRT := Color(0.22, 0.23, 0.25)
 
@@ -230,7 +230,7 @@ static func _endwall(st: SurfaceTool, prof: Array, z: float, dir: int) -> void:
 		var a = prof[i]; var b = prof[i + 1]
 		var A := Vector3(a[0], a[1], z); var B := Vector3(b[0], b[1], z)
 		var Am := Vector3(-a[0], a[1], z); var Bm := Vector3(-b[0], b[1], z)
-		st.set_color(Color(0.85, 0.85, 0.86))
+		st.set_color(WHITE)
 		var nn := Vector3(0, 0, dir)
 		tri(st, A, Am, B, nn, nn, nn)
 		tri(st, B, Am, Bm, nn, nn, nn)
@@ -360,6 +360,22 @@ static func person(mat: Material, kind: int, c1: Color, c2: Color, skin: Color, 
 		ell(st, hc + Vector3(0, 0.02, 0.02), Vector3(0.105 * sc, 0.12 * sc, 0.115 * sc), c2 if kind == 1 else hair, 10, 6)
 	else:
 		ell(st, hc + Vector3(0, 0.045 * sc, 0.015), Vector3(0.1 * sc, 0.085 * sc, 0.105 * sc), hair, 10, 5)
+	# face: eyes, nose, and a bindi for women, so people read as people up close
+	for sd in [-1.0, 1.0]:
+		ell(st, hc + Vector3(sd * 0.035 * sc, 0.015 * sc, -0.092 * sc), Vector3(0.016 * sc, 0.011 * sc, 0.01 * sc), Color(0.03, 0.03, 0.03), 5, 3)
+	ell(st, hc + Vector3(0, -0.02 * sc, -0.1 * sc), Vector3(0.015 * sc, 0.025 * sc, 0.02 * sc), skin.darkened(0.12), 5, 3)
+	if kind == 1 or kind == 5:
+		ell(st, hc + Vector3(0, 0.05 * sc, -0.1 * sc), Vector3(0.008, 0.008, 0.006), Color(0.8, 0.05, 0.05), 4, 3)
+	# hands
+	if not sitting:
+		for sd in [-1.0, 1.0]:
+			var hand2 := Vector3(sd * 0.26 * sc, hip - 0.06, -sw * sd * 0.5 * sc)
+			if not (kind == 3 and sd > 0):
+				ell(st, hand2, Vector3(0.04 * sc, 0.06 * sc, 0.035 * sc), skin, 6, 4)
+	if kind == 4:
+		box(st, -0.13, 0.13, hip + 0.1, hip + 0.42, 0.12, 0.24, Color(0.1, 0.3, 0.7))  # school bag
+	if kind == 5:
+		cyl(st, Vector3(-0.2, top + 0.02, -0.08), Vector3(0.2, top + 0.02, -0.08), 0.04, 0.04, c2.lightened(0.3), 6, false)  # dupatta
 	if kind == 3:
 		# red-shirt coolie with brass badge and a suitcase on the head
 		box(st, 0.05, 0.12, top - 0.15, top - 0.08, -0.2, -0.16, Color(0.9, 0.7, 0.2))
