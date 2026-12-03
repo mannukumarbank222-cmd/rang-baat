@@ -162,13 +162,18 @@ func _sweep() -> void:
 	var x := s
 	var n := 0
 	while x < end_m:
-		x += 150.0
+		x += 30.0
 		s = x; v = 30.0; phase = RUN; clock = 1795.0 + (x - Route.km(7) * 1000.0) / 15000.0; emergency = false; kavach = false; power = 1.0; brake = 0.0; vcd_t = 0
 		for g in signals: g["held"] = false
+		var t0 := Time.get_ticks_usec()
 		_process(0.05)
+		var t1 := Time.get_ticks_usec()
+		audio._process(0.016)
+		var t2 := Time.get_ticks_usec()
+		if t1 - t0 > 15000 or t2 - t1 > 8000: print("SLOW km ", int(s/1000.0), " main ", (t1-t0)/1000, "ms audio ", (t2-t1)/1000, "ms")
 		await get_tree().process_frame
 		n += 1
-		if n % 500 == 0: print("km ", s / 1000.0, " phase ", phase, " clock ", Route.hhmm(clock))
+		if n % 500 == 0: print("km ", int(s / 1000.0), " nodes ", get_tree().get_node_count(), " obj ", Performance.get_monitor(Performance.OBJECT_COUNT), " world ", world.get_child_count(), " crowd ", world.crowd.size())
 	print("SWEEP DONE ", n)
 	get_tree().quit()
 
@@ -388,8 +393,23 @@ func reset_save() -> void:
 # =====================================================================
 #  frame
 # =====================================================================
+var slow_t := 0.0
+var quality := 2
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
+	# if the phone is struggling, lower the graphics so the controls stay responsive
+	if delta > 0.045: slow_t += delta
+	else: slow_t = maxf(0.0, slow_t - delta * 0.5)
+	if slow_t > 2.5 and quality > 0:
+		quality -= 1; slow_t = 0.0
+		if quality == 1:
+			get_viewport().scaling_3d_scale = 0.55
+			sun.shadow_enabled = false
+		else:
+			get_viewport().scaling_3d_scale = 0.42
+			get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+			if time_scale > 4: time_scale = 4
+		_say("फोन धीमा है: ग्राफ़िक्स हल्के किए गए")
 	if phase != MENU and not paused:
 		var total := dt * time_scale
 		while total > 0.0:
@@ -432,23 +452,21 @@ func _step(dt: float) -> void:
 	if vcd_t > 60 and not vcd_alarm:
 		vcd_alarm = true; _say("VCD बटन दबाइए! (कोई भी बटन/लीवर छूने से भी चलेगा)")
 	if vcd_alarm and vcd_t > 75:
-		emergency = true; vcd_alarm = false; vcd_t = 0; score -= 50
-		audio.urgent("सतर्कता बटन नहीं दबाया। आपातकालीन ब्रेक।")
-		_say("VCD नहीं दबाया: इमरजेंसी ब्रेक (-50)")
+		vcd_alarm = false; vcd_t = 0; score -= 50
+		audio.urgent("सतर्कता बटन नहीं दबाया।")
+		_say("VCD नहीं दबाया (-50) — ब्रेक आप ही लगाएँगे")
 	if phase == HALT: _halt_step(dt)
 	else: clock += dt / 60.0
 	# --- physics ---
-	var cmd := maxf(brake, 0.75 if kavach else 0.0)
+	var cmd := brake  # no automatic brake: only the driver brakes
 	if emergency: cmd = 1.0
 	brake_act += (cmd - brake_act) * minf(1.0, dt / 1.2)
 	var F := 0.0
-	if power > 0.01 and _traction_ok() and brake_act < 0.15:
+	if power > 0.01 and _traction_ok():
 		F = power * minf(MAX_TE, POWER_W / maxf(v, 1.0))
 	if power > 0.05 and not _traction_ok() and doors_cmd and msg_until < sim_t:
 		_say("दरवाज़े खुले हैं: ट्रैक्शन बंद (डोर इंटरलॉक)")
 	var res := (14e3 + 9 * v * v * 3.6) if v > 0.01 else 0.0
-	if power > 0.05 and brake_act >= 0.15 and not emergency and msg_until < sim_t:
-		_say("ब्रेक लगा है: पावर कटा हुआ है — चलाने के लिए ब्रेक 0% कीजिए")
 	var dec := brake_act * 1.15 + (0.35 if emergency else 0.0)
 	var a := (F - res) / MASS - (dec if v > 0 else 0.0)
 	v = maxf(0.0, v + a * dt)
@@ -457,7 +475,7 @@ func _step(dt: float) -> void:
 	s += v * dt
 	moved += v * dt
 	if emergency and v == 0.0:
-		emergency = false; power = 0.0
+		emergency = false
 		_say("गाड़ी रुक गई। अब ब्रेक छोड़कर पावर दीजिए।")
 	# --- limits & Kavach ---
 	var lim := _limit_now()
@@ -471,8 +489,8 @@ func _step(dt: float) -> void:
 	else: over_t = 0
 	if kmh > lim + 6 and not kavach:
 		kavach = true; score -= 40
-		audio.urgent("कवच: अधिक गति। ब्रेक लगाया जा रहा है।")
-		_say("कवच ने ब्रेक लगाए (-40)")
+		audio.urgent("कवच चेतावनी: अधिक गति। ब्रेक लगाइए।")
+		_say("कवच चेतावनी: गति कम कीजिए (-40)")
 	var g := _next_signal()
 	if not g.is_empty():
 		var dist: float = g["pos"] - s
@@ -481,13 +499,13 @@ func _step(dt: float) -> void:
 			if v > allow + 0.6: kavach_warn = true
 			if v > allow + 2.5 and not kavach:
 				kavach = true; score -= 60
-				audio.urgent("कवच: आगे सिग्नल लाल है। ब्रेक लगाया जा रहा है।")
-				_say("कवच: लाल सिग्नल के लिए ब्रेक (-60)")
+				audio.urgent("कवच चेतावनी: आगे सिग्नल लाल है। ब्रेक लगाइए।")
+				_say("कवच चेतावनी: लाल सिग्नल — ब्रेक लगाइए (-60)")
 			if dist < 1800 and red_warned != g["id"] and g["kind"] != "starter" and phase == RUN:
 				red_warned = g["id"]
 				audio.say("hi", "सावधान, आगे सिग्नल लाल है।")
 		if dist < 0 and g["aspect"] == 0 and v > 0.1:
-			_spad(); return
+			_spad()
 	if kavach and kmh < lim - 3 and (g.is_empty() or g["aspect"] != 0 or v < 0.5):
 		kavach = false
 	# --- run phase events ---
@@ -562,7 +580,12 @@ func _halt_step(dt: float) -> void:
 			score -= 20
 			audio.urgent("रुकिए! अभी हरी झंडी नहीं मिली।")
 			_say("हरी झंडी से पहले चल पड़े (-20)")
-	if guard_given and s > Route.km(st) * 1000.0 + 60:
+	if s > Route.km(st) * 1000.0 + 60 and (guard_given or s > Route.km(st) * 1000.0 + 250):
+		# left the platform (even without the green flag): the run continues normally
+		if not guard_given:
+			guard_given = true; doors_cmd = false
+			for g in signals:
+				if g["kind"] == "starter" and g["st"] == st: g["held"] = false
 		phase = RUN
 		if not doors_were_opened:
 			score -= 60
@@ -581,7 +604,6 @@ func _arrive(to_stop: float) -> void:
 	target += 1
 	phase = HALT
 	_reset_halt(false)
-	brake = maxf(brake, 0.5)
 	var st := target - 1
 	var tn := Route.train_no_for_leg(st - 1) if st > 0 else Route.TRAIN1
 	audio.announce([["hi", "यात्रीगण कृपया ध्यान दें। %s से चलकर %s को जाने वाली गाड़ी संख्या %s, वन्दे भारत एक्सप्रेस, प्लेटफॉर्म संख्या %d पर खड़ी है।" % [Route.from_hi(st - 1), Route.dest_hi(st - 1), Route.digits_hi(tn), Route.pf(st)]]])
@@ -590,9 +612,11 @@ func _arrive(to_stop: float) -> void:
 	_save()
 
 func _spad() -> void:
-	phase = SPAD; emergency = true
-	audio.urgent("लाल सिग्नल पार हो गया! यह गंभीर गलती है। ड्यूटी समाप्त।")
-	_say("लाल सिग्नल पार (SPAD) — ड्यूटी समाप्त")
+	score -= 100
+	var g := _next_signal()
+	if not g.is_empty(): g["held"] = false; g["red"] = false; g["aspect"] = 1
+	audio.urgent("लाल सिग्नल पार हो गया! यह गंभीर गलती है।")
+	_say("लाल सिग्नल पार (SPAD) -100")
 
 func _announce_soon(to_stop: float) -> void:
 	var st := target
@@ -670,7 +694,7 @@ func _lighting() -> void:
 	sun.light_color = Color(1, 0.95, 0.85).lerp(Color(1, 0.62, 0.35), warm)
 	var tunnel := Route.in_tunnel(s / 1000.0) and cam_mode in [0, 1, 5, 6, 7, 8]
 	sun.light_energy = (0.0 if tunnel else 0.95 * daylight)
-	sun.shadow_enabled = daylight > 0.05
+	sun.shadow_enabled = daylight > 0.05 and quality == 2
 	moon.light_energy = 0.0 if tunnel else 0.18 * night
 	env.ambient_light_energy = (0.06 if tunnel else lerpf(0.45, 0.1, night))
 	sky_mat.sky_top_color = Color(0.32, 0.5, 0.78).lerp(Color(0.02, 0.03, 0.08), night)

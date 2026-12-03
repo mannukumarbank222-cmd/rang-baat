@@ -95,7 +95,7 @@ func _draw() -> void:
 	_text(str(int(lim)), Vector2(lc.x - u * 5, lc.y + u * 1.4), int(u * 3.6), Color.BLACK, HORIZONTAL_ALIGNMENT_CENTER, u * 10)
 	var kv := "कवच: सामान्य"
 	var kc := Color(0.5, 1, 0.6)
-	if m.kavach: kv = "कवच: ब्रेक लगा"; kc = Color(1, 0.3, 0.2)
+	if m.kavach: kv = "कवच: ब्रेक लगाइए!"; kc = Color(1, 0.3, 0.2)
 	elif m.kavach_warn: kv = "कवच: चेतावनी"; kc = Color(1, 0.8, 0.2)
 	_text(kv, Vector2(pr.position.x + u * 10, pr.position.y + u * 14), int(u * 2.8), kc)
 	var z: Dictionary = m._next_zone()
