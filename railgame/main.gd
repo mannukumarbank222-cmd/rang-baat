@@ -1,10 +1,10 @@
 extends Node3D
-## Vande Bharat Pilot: Patna Jn -> New Delhi -> SMVD Katra.
+## Avadh Assam Pilot: 15909 Barauni Jn -> Bathinda Jn (WAP-7 + 21 LHB).
 
-const MPS := 130.0
-const MASS := 1.05e6
-const MAX_TE := 420e3
-const POWER_W := 9.0e6
+const MPS := 110.0
+const MASS := 1.32e6
+const MAX_TE := 322e3
+const POWER_W := 4.75e6
 const SAVE := "user://save.cfg"
 enum { MENU, HALT, RUN, DONE, SPAD }
 
@@ -141,7 +141,7 @@ func _chaos() -> void:
 	get_tree().quit()
 
 func _sweep() -> void:
-	var st0 := 7 if "--leg2" in OS.get_cmdline_user_args() else 0
+	var st0 := 20 if "--leg2" in OS.get_cmdline_user_args() else 0
 	start_from(st0, false)
 	for f in 10: await get_tree().process_frame
 	hud._doors()
@@ -165,7 +165,7 @@ func _sweep() -> void:
 	var n := 0
 	while x < end_m:
 		x += 30.0
-		s = x; v = 30.0; phase = RUN; clock = 1795.0 + (x - Route.km(7) * 1000.0) / 15000.0; emergency = false; kavach = false; power = 1.0; brake = 0.0; vcd_t = 0
+		s = x; v = 30.0; phase = RUN; clock = 1795.0 + (x - Route.km(0) * 1000.0) / 15000.0; emergency = false; kavach = false; power = 1.0; brake = 0.0; vcd_t = 0
 		for g in signals: g["held"] = false
 		var t0 := Time.get_ticks_usec()
 		_process(0.05)
@@ -296,10 +296,10 @@ func _build_signals() -> void:
 	for br in Route.BRIDGES:
 		zones.append({"a": br[0] * 1000.0 - 200, "b": br[1] * 1000.0 + 100, "limit": 100, "name": br[2]})
 	zones.append({"a": 0.0, "b": 900.0, "limit": 30, "name": "यार्ड"})
-	zones.append({"a": 988000.0, "b": 1001000.0, "limit": 60, "name": "दिल्ली क्षेत्र"})
-	zones.append({"a": 1000000.0, "b": 1001500.0, "limit": 30, "name": "यार्ड"})
-	zones.append({"a": 1580000.0, "b": 1653500.0, "limit": 75, "name": "पहाड़ी खंड"})
-	zones.append({"a": 1653500.0, "b": 1656000.0, "limit": 30, "name": "यार्ड"})
+	zones.append({"a": 1143000.0, "b": 1166000.0, "limit": 60, "name": "दिल्ली क्षेत्र"})
+	zones.append({"a": 660000.0, "b": 669000.0, "limit": 50, "name": "लखनऊ यार्ड"})
+	zones.append({"a": 390000.0, "b": 396500.0, "limit": 50, "name": "गोरखपुर यार्ड"})
+	zones.append({"a": 1447500.0, "b": 1450000.0, "limit": 30, "name": "यार्ड"})
 	zones.sort_custom(func(a, b): return a["a"] < b["a"])
 
 func _limit_now() -> float:
@@ -348,7 +348,6 @@ func start_from(i: int, keep_score: bool) -> void:
 	v = 0; power = 0; brake = 0.5; brake_act = 0.5
 	emergency = false; kavach = false
 	clock = float(Route.dep(i)) - 2.0
-	if i == 7: clock = 1795.0
 	score = _load_score() if keep_score else 0
 	phase = HALT
 	_reset_halt(true)
@@ -365,7 +364,7 @@ func start_from(i: int, keep_score: bool) -> void:
 	hud.visible = true
 	_say("ड्यूटी शुरू: " + Route.hi(i) + " से गाड़ी " + Route.train_no_for_leg(i))
 	var tn := Route.train_no_for_leg(i)
-	audio.say("hi", "नमस्ते लोको पायलट जी। आप वन्दे भारत एक्सप्रेस, गाड़ी संख्या " + Route.digits_hi(tn) + " चला रहे हैं। पहले बायीं ओर के दरवाज़े खोलिए ताकि यात्री चढ़ सकें।")
+	audio.say("hi", "नमस्ते लोको पायलट जी। आप अवध असम एक्सप्रेस, गाड़ी संख्या " + Route.digits_hi(tn) + " चला रहे हैं। पहले बायीं ओर के दरवाज़े खोलिए ताकि यात्री चढ़ सकें।")
 	_announce_ready(i)
 
 func _reset_halt(at_start: bool) -> void:
@@ -378,7 +377,6 @@ func _reset_halt(at_start: bool) -> void:
 	var st := target - 1
 	var mins := maxf(2.0, float(Route.dep(st) - Route.arr(st))) if Route.arr(st) >= 0 and Route.dep(st) >= 0 else 2.0
 	halt_need = clampf(mins * 9.0, 25.0, 80.0)
-	if st == 7: halt_need = 40.0
 	alight_left = 0 if at_start else (40 if Route.big(st) else 20)
 	ann_soon = false; ann_arr = false; ann_zone = {}
 
@@ -610,18 +608,18 @@ func _halt_step(dt: float) -> void:
 		clock = minf(dep, clock + dt * maxf(0.2, (dep - arrm)) / halt_need)
 	elif not doors_were_opened:
 		clock += dt / 60.0
-	if st == 7 and doors_were_opened and halt_open_t > 18 and not night_skip_done:
+	if st == Route.NIGHT and doors_were_opened and halt_open_t > 18 and not night_skip_done:
 		night_skip_done = true
 		clock = 1790.0
 		_say("रात का विश्राम। सुबह 05:50 — अब गाड़ी 22439 बनकर कटरा जाएगी")
 		audio.say("hi", "नई दिल्ली पहुँचकर रात का विश्राम हुआ। अब सुबह के पाँच बजकर पचास मिनट हैं। यही रेक अब गाड़ी संख्या दो दो चार तीन नौ बनकर श्री माता वैष्णो देवी कटरा जाएगी।")
 		halt_open_t = 0.0
 		alight_left = 0
-		_announce_ready(7)
+		_announce_ready(st)
 	if st == Route.count() - 1:
 		if doors_were_opened and halt_open_t > 15 and phase != DONE:
 			phase = DONE
-			audio.say("hi", "बधाई हो लोको पायलट जी! आपने वन्दे भारत को पटना से कटरा तक पहुँचा दिया। आपका स्कोर %d है।" % score)
+			audio.say("hi", "बधाई हो लोको पायलट जी! आपने अवध असम एक्सप्रेस को बरौनी से बठिंडा तक पहुँचा दिया। आपका स्कोर %d है।" % score)
 			_say("ड्यूटी पूरी! स्कोर %d" % score)
 			_save()
 		return
@@ -671,7 +669,7 @@ func _arrive(to_stop: float) -> void:
 	_reset_halt(false)
 	var st := target - 1
 	var tn := Route.train_no_for_leg(st - 1) if st > 0 else Route.TRAIN1
-	audio.announce([["hi", "यात्रीगण कृपया ध्यान दें। %s से चलकर %s को जाने वाली गाड़ी संख्या %s, वन्दे भारत एक्सप्रेस, प्लेटफॉर्म संख्या %d पर खड़ी है।" % [Route.from_hi(st - 1), Route.dest_hi(st - 1), Route.digits_hi(tn), Route.pf(st)]]])
+	audio.announce([["hi", "यात्रीगण कृपया ध्यान दें। %s से चलकर %s को जाने वाली गाड़ी संख्या %s, अवध असम एक्सप्रेस, प्लेटफॉर्म संख्या %d पर खड़ी है।" % [Route.from_hi(st - 1), Route.dest_hi(st - 1), Route.digits_hi(tn), Route.pf(st)]]])
 	audio.say("hi", acc + " अब बायीं ओर के दरवाज़े खोलिए।")
 	world.set_info(st, "%s  %s\nप्लेटफॉर्म %d पर खड़ी है" % [tn, Route.dest_hi(st - 1), Route.pf(st)])
 	_save()
@@ -689,8 +687,8 @@ func _announce_soon(to_stop: float) -> void:
 	var late := int(round(eta - Route.arr(st)))
 	var tn := Route.train_no_for_leg(st - 1)
 	var dl := " अपने निर्धारित समय से %d मिनट की देरी से" % late if late >= 5 else ""
-	var lines := [["hi", "यात्रीगण कृपया ध्यान दें। %s से चलकर %s को जाने वाली गाड़ी संख्या %s, वन्दे भारत एक्सप्रेस,%s थोड़ी ही देर में प्लेटफॉर्म संख्या %d पर आने वाली है।" % [Route.from_hi(st - 1), Route.dest_hi(st - 1), Route.digits_hi(tn), dl, Route.pf(st)]],
-		["en", "May I have your attention please. Train number %s, %s to %s Vande Bharat Express,%s is expected shortly on platform number %d." % [Route.digits_en(tn), Route.from_en(st - 1), Route.dest_en(st - 1), " running late by %d minutes," % late if late >= 5 else "", Route.pf(st)]]]
+	var lines := [["hi", "यात्रीगण कृपया ध्यान दें। %s से चलकर %s को जाने वाली गाड़ी संख्या %s, अवध असम एक्सप्रेस,%s थोड़ी ही देर में प्लेटफॉर्म संख्या %d पर आने वाली है।" % [Route.from_hi(st - 1), Route.dest_hi(st - 1), Route.digits_hi(tn), dl, Route.pf(st)]],
+		["en", "May I have your attention please. Train number %s, %s to %s Avadh Assam Express,%s is expected shortly on platform number %d." % [Route.digits_en(tn), Route.from_en(st - 1), Route.dest_en(st - 1), " running late by %d minutes," % late if late >= 5 else "", Route.pf(st)]]]
 	if Route.punjab(st):
 		lines.append(["pa", "ਯਾਤਰੀ ਕਿਰਪਾ ਕਰਕੇ ਧਿਆਨ ਦੇਣ। ਗੱਡੀ ਨੰਬਰ %s ਵੰਦੇ ਭਾਰਤ ਐਕਸਪ੍ਰੈਸ ਥੋੜ੍ਹੀ ਦੇਰ ਵਿੱਚ ਪਲੇਟਫਾਰਮ ਨੰਬਰ %d ਉੱਤੇ ਆਉਣ ਵਾਲੀ ਹੈ।" % [" ".join(tn.split("")), Route.pf(st)]])
 	var coaches := []
@@ -703,14 +701,14 @@ func _announce_soon(to_stop: float) -> void:
 func _announce_arriving() -> void:
 	var st := target
 	var tn := Route.train_no_for_leg(st - 1)
-	audio.announce([["hi", "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या %s, %s से %s जाने वाली वन्दे भारत एक्सप्रेस, प्लेटफॉर्म संख्या %d पर आ रही है।" % [Route.digits_hi(tn), Route.from_hi(st - 1), Route.dest_hi(st - 1), Route.pf(st)]],
-		["en", "Train number %s, Vande Bharat Express, is arriving on platform number %d." % [Route.digits_en(tn), Route.pf(st)]]])
+	audio.announce([["hi", "यात्रीगण कृपया ध्यान दें। गाड़ी संख्या %s, %s से %s जाने वाली अवध असम एक्सप्रेस, प्लेटफॉर्म संख्या %d पर आ रही है।" % [Route.digits_hi(tn), Route.from_hi(st - 1), Route.dest_hi(st - 1), Route.pf(st)]],
+		["en", "Train number %s, Avadh Assam Express, is arriving on platform number %d." % [Route.digits_en(tn), Route.pf(st)]]])
 	_say("%s — प्लेटफॉर्म %d, स्टॉप बोर्ड पर रोकिए" % [Route.hi(st), Route.pf(st)])
 
 func _announce_ready(st: int) -> void:
 	var tn := Route.train_no_for_leg(st)
-	audio.announce([["hi", "यात्रीगण कृपया ध्यान दें। %s से चलकर %s को जाने वाली गाड़ी संख्या %s, वन्दे भारत एक्सप्रेस, प्लेटफॉर्म संख्या %d पर खड़ी है और %s बजे चलेगी।" % [Route.from_hi(st), Route.dest_hi(st), Route.digits_hi(tn), Route.pf(st), Route.hhmm(Route.dep(st))]],
-		["en", "Train number %s, %s to %s Vande Bharat Express, is ready on platform number %d." % [Route.digits_en(tn), Route.from_en(st), Route.dest_en(st), Route.pf(st)]]])
+	audio.announce([["hi", "यात्रीगण कृपया ध्यान दें। %s से चलकर %s को जाने वाली गाड़ी संख्या %s, अवध असम एक्सप्रेस, प्लेटफॉर्म संख्या %d पर खड़ी है और %s बजे चलेगी।" % [Route.from_hi(st), Route.dest_hi(st), Route.digits_hi(tn), Route.pf(st), Route.hhmm(Route.dep(st))]],
+		["en", "Train number %s, %s to %s Avadh Assam Express, is ready on platform number %d." % [Route.digits_en(tn), Route.from_en(st), Route.dest_en(st), Route.pf(st)]]])
 	world.set_info(st, "%s  %s\nPF %d  %s" % [tn, Route.dest_hi(st), Route.pf(st), Route.hhmm(Route.dep(st))])
 
 func _say(t: String) -> void:
@@ -796,7 +794,7 @@ func _place_camera(_dt: float) -> void:
 	train.head_mesh.visible = cam_mode != 0
 	match cam_mode:
 		0:
-			pos = Vector3(-0.55, y0 + 2.85, tz + 3.4); use_look = false; fixed_dir = Vector3(0, -0.07, -1)
+			pos = Vector3(-0.6, y0 + 3.05, tz + 2.3); use_look = false; fixed_dir = Vector3(0, -0.07, -1)
 			train.car_meshes[0].visible = false; train.cab.visible = true
 		1:
 			pos = Vector3(0, y0 + 6.2, tz + 12.0); use_look = false; fixed_dir = Vector3(0, -0.12, -1)
@@ -809,16 +807,16 @@ func _place_camera(_dt: float) -> void:
 		5:
 			pos = Vector3(2.55, y0 + 0.6, tz + 7.0); target_p = Vector3(1.3, y0 + 0.45, tz + 24)
 		6:
-			var cz: float = tz + 5 * VBTrain.PITCH + 12.0
+			var cz: float = tz + VBTrain.z_of(5) + 12.0
 			pos = Vector3(-0.9, y0 + 2.45, cz); use_look = false; fixed_dir = Vector3(-1, -0.05, 0)
 			train.car_meshes[5].visible = false
 		7:
-			var dz: float = tz + 1 * VBTrain.PITCH + 2.0
+			var dz: float = tz + VBTrain.z_of(1) + 1.2
 			pos = Vector3(-1.95, y0 + 2.3, dz); target_p = Vector3(-1.75, y0 + 2.5, tz - 60)
 		8:
-			var rz: float = tz + 19 * VBTrain.PITCH + Meshes.VB_LEN - 2.75
+			var rz: float = tz + VBTrain.z_of(VBTrain.CARS - 1) + Meshes.LHB_LEN - 2.0
 			pos = Vector3(0.55, y0 + 2.95, rz); use_look = false; fixed_dir = Vector3(0, -0.035, 1)
-			train.car_meshes[19].visible = false
+			train.car_meshes[VBTrain.CARS - 1].visible = false
 		9:
 			var k := mini(target, Route.count() - 1)
 			if phase == HALT: k = target - 1

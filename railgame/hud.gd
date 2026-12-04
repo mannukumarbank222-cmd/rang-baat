@@ -68,7 +68,7 @@ func _draw() -> void:
 	var dist: float = Route.km(tgt) * 1000.0 - m.s
 	var dtxt := ("%.1f km" % (dist / 1000.0)) if absf(dist) >= 1000 else ("%d m" % int(dist))
 	var tn := Route.train_no_for_leg(m.target - 1 if m.phase != m.HALT else m.target - 1)
-	_text("%s वन्दे भारत  |  अगला: %s (%s)  %s" % [tn, Route.hi(tgt), Route.code(tgt), dtxt], Vector2(u * 1.5, u * 4.3), int(u * 3.4))
+	_text("%s अवध असम  |  अगला: %s (%s)  %s" % [tn, Route.hi(tgt), Route.code(tgt), dtxt], Vector2(u * 1.5, u * 4.3), int(u * 3.4))
 	_text("समय %s   निर्धारित आगमन %s   स्कोर %d" % [Route.hhmm(m.clock), Route.hhmm(Route.arr(tgt)), m.score], Vector2(u * 1.5, u * 8.6), int(u * 2.9), Color(1, 0.86, 0.4))
 	_button("pause", "जारी" if m.paused else "रोकें", Color(0.2, 0.25, 0.3, 0.9))
 	_button("menu", "मेनू", Color(0.2, 0.25, 0.3, 0.9))

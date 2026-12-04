@@ -1,45 +1,81 @@
 extends RefCounted
 class_name Route
-## Patna Jn -> New Delhi (02251 Vande Bharat Spl timetable) -> SMVD Katra (22439 Vande Bharat).
-## Times are minutes from midnight of day 1; km from Patna. Platform numbers from ixigo.
+## 15909 Avadh Assam Express, Barauni Jn -> Bathinda Jn (real halts and timetable).
+## Times are minutes from midnight of day 1; km from Barauni. Platform numbers approximate.
 
-const TRAIN1 := "02251"
-const TRAIN2 := "22439"
+const TRAIN1 := "15909"
+const TRAIN2 := "15909"
+const NAME_HI := "अवध असम एक्सप्रेस"
+const NAME_EN := "Avadh Assam Express"
+const NIGHT := -1
 
 # code, hindi, english, punjabi/urdu extra, km, arr(min), dep(min), pf, state, big
 const S := [
-	["PNBE", "पटना जंक्शन", "PATNA JN", "پٹنہ جنکشن", 0.0, -1, 600, 5, "BR", true],
-	["ARA", "आरा जंक्शन", "ARA JN", "آرہ جنکشن", 50.0, 638, 640, 2, "BR", true],
-	["BXR", "बक्सर", "BUXAR", "بکسر", 118.0, 685, 687, 2, "BR", false],
-	["DDU", "पं. दीन दयाल उपाध्याय जंक्शन", "PT. DEEN DAYAL UPADHYAYA JN", "پنڈت دین دیال اپادھیائے جنکشن", 212.0, 790, 800, 3, "UP", true],
-	["PRYJ", "प्रयागराज जंक्शन", "PRAYAGRAJ JN", "پریاگ راج جنکشن", 365.0, 935, 940, 3, "UP", true],
-	["CNB", "कानपुर सेंट्रल", "KANPUR CENTRAL", "کانپور سینٹرل", 560.0, 1070, 1075, 2, "UP", true],
-	["ALJN", "अलीगढ़ जंक्शन", "ALIGARH JN", "علی گڑھ جنکشن", 869.0, 1253, 1255, 4, "UP", true],
-	["NDLS", "नई दिल्ली", "NEW DELHI", "نئی دہلی", 1000.0, 1410, 1800, 9, "DL", true],
-	["UMB", "अंबाला छावनी जंक्शन", "AMBALA CANT JN", "ਅੰਬਾਲਾ ਛਾਉਣੀ ਜੰਕਸ਼ਨ", 1199.0, 1930, 1932, 7, "HR", true],
-	["LDH", "लुधियाना जंक्शन", "LUDHIANA JN", "ਲੁਧਿਆਣਾ ਜੰਕਸ਼ਨ", 1312.0, 1999, 2001, 2, "PB", true],
-	["JRC", "जालंधर छावनी", "JALANDHAR CANTT", "ਜਲੰਧਰ ਛਾਉਣੀ", 1365.0, 2040, 2042, 1, "PB", true],
-	["PTKC", "पठानकोट छावनी", "PATHANKOT CANTT", "ਪਠਾਨਕੋਟ ਛਾਉਣੀ", 1478.0, 2115, 2117, 2, "PB", true],
-	["JAT", "जम्मू तवी", "JAMMU TAWI", "جموں توی", 1577.0, 2203, 2205, 1, "JK", true],
-	["SVDK", "श्री माता वैष्णो देवी कटरा", "SHRI MATA VAISHNO DEVI KATRA", "شری ماتا ویشنو دیوی کٹرا", 1655.0, 2300, -1, 2, "JK", true],
+	["BJU", "बरौनी जंक्शन", "BARAUNI JN", "", 0.0, -1, 860, 4, "BR", true],
+	["DSS", "दलसिंहसराय", "DALSINGH SARAI", "", 27.0, 888, 890, 2, "BR", false],
+	["SPJ", "समस्तीपुर जंक्शन", "SAMASTIPUR JN", "", 51.0, 925, 935, 3, "BR", true],
+	["DOL", "ढोली", "DHOLI", "", 78.0, 963, 965, 1, "BR", false],
+	["MFP", "मुजफ्फरपुर जंक्शन", "MUZAFFARPUR JN", "", 103.0, 1000, 1005, 2, "BR", true],
+	["HJP", "हाजीपुर जंक्शन", "HAJIPUR JN", "", 156.0, 1053, 1058, 3, "BR", true],
+	["SEE", "सोनपुर जंक्शन", "SONPUR JN", "", 162.0, 1068, 1073, 1, "BR", false],
+	["CPR", "छपरा जंक्शन", "CHHAPRA JN", "", 216.0, 1170, 1180, 3, "BR", true],
+	["EKMA", "एकमा", "EKMA", "", 243.0, 1210, 1212, 1, "BR", false],
+	["SV", "सिवान जंक्शन", "SIWAN JN", "", 276.0, 1245, 1250, 2, "BR", true],
+	["MW", "मैरवा", "MAIRWA", "", 298.0, 1268, 1270, 1, "BR", false],
+	["BHTR", "भाटपार रानी", "BHATPAR RANI", "", 312.0, 1278, 1280, 1, "UP", false],
+	["BTT", "भटनी जंक्शन", "BHATNI JN", "", 325.0, 1295, 1297, 2, "UP", true],
+	["DEOS", "देवरिया सदर", "DEORIA SADAR", "", 346.0, 1320, 1325, 1, "UP", false],
+	["GKP", "गोरखपुर जंक्शन", "GORAKHPUR JN", "", 395.0, 1410, 1425, 2, "UP", true],
+	["KLD", "खलीलाबाद", "KHALILABAD", "", 430.0, 1462, 1464, 1, "UP", false],
+	["BST", "बस्ती", "BASTI", "", 460.0, 1487, 1490, 1, "UP", false],
+	["MUR", "मनकापुर जंक्शन", "MANKAPUR JN", "", 521.0, 1535, 1537, 2, "UP", false],
+	["GD", "गोंडा जंक्शन", "GONDA JN", "", 549.0, 1565, 1570, 3, "UP", true],
+	["BBK", "बाराबंकी जंक्शन", "BARABANKI JN", "", 638.0, 1673, 1675, 1, "UP", false],
+	["LKO", "लखनऊ", "LUCKNOW", "", 666.0, 1750, 1760, 4, "UP", true],
+	["BLM", "बालामऊ जंक्शन", "BALAMAU JN", "", 735.0, 1848, 1850, 1, "UP", false],
+	["HRI", "हरदोई", "HARDOI", "", 768.0, 1882, 1884, 2, "UP", false],
+	["SPN", "शाहजहाँपुर", "SHAHJAHANPUR", "", 830.0, 1976, 1978, 2, "UP", false],
+	["BE", "बरेली", "BAREILLY", "", 901.0, 2060, 2065, 3, "UP", true],
+	["RMU", "रामपुर", "RAMPUR", "", 964.0, 2123, 2125, 1, "UP", false],
+	["MB", "मुरादाबाद", "MORADABAD", "", 992.0, 2175, 2190, 4, "UP", true],
+	["AMRO", "अमरोहा", "AMROHA", "", 1022.0, 2226, 2228, 1, "UP", false],
+	["HPU", "हापुड़", "HAPUR", "", 1096.0, 2280, 2282, 2, "UP", false],
+	["PKW", "पिलखुआ", "PILKHUA", "", 1107.0, 2294, 2296, 1, "UP", false],
+	["GZB", "गाज़ियाबाद", "GHAZIABAD", "", 1133.0, 2346, 2348, 3, "UP", true],
+	["DLI", "पुरानी दिल्ली", "OLD DELHI", "", 1152.0, 2395, 2410, 9, "DL", true],
+	["DKZ", "दिल्ली किशनगंज", "DELHI KISHANGANJ", "", 1155.0, 2422, 2424, 1, "DL", false],
+	["SSB", "शकूरबस्ती", "SHAKURBASTI", "", 1163.0, 2436, 2438, 2, "DL", false],
+	["NNO", "नांगलोई", "NANGLOI", "", 1170.0, 2446, 2448, 1, "DL", false],
+	["BGZ", "बहादुरगढ़", "BAHADURGARH", "", 1182.0, 2459, 2461, 1, "HR", false],
+	["ROK", "रोहतक जंक्शन", "ROHTAK JN", "", 1222.0, 2495, 2497, 3, "HR", true],
+	["JIND", "जींद जंक्शन", "JIND JN", "", 1280.0, 2535, 2537, 2, "HR", true],
+	["NRW", "नरवाना जंक्शन", "NARWANA JN", "", 1313.0, 2562, 2564, 1, "HR", false],
+	["TUN", "टोहाना", "TOHANA", "", 1339.0, 2584, 2586, 1, "HR", false],
+	["JHL", "जाखल जंक्शन", "JAKHAL JN", "", 1351.0, 2602, 2604, 2, "HR", false],
+	["BRZ", "बरेटा", "BARETA", "ਬਰੇਟਾ", 1365.0, 2616, 2618, 1, "PB", false],
+	["BLZ", "बुढलाडा", "BUDHLADA", "ਬੁਢਲਾਡਾ", 1381.0, 2631, 2633, 1, "PB", false],
+	["MSZ", "मानसा", "MANSA", "ਮਾਨਸਾ", 1397.0, 2646, 2648, 1, "PB", false],
+	["MAUR", "मौड़", "MAUR", "ਮੌੜ", 1416.0, 2662, 2664, 1, "PB", false],
+	["BTI", "बठिंडा जंक्शन", "BATHINDA JN", "ਬਠਿੰਡਾ ਜੰਕਸ਼ਨ", 1449.0, 2735, -1, 4, "PB", true],
 ]
 
 # bridges (approximate positions): from_km, to_km, hindi name
 const BRIDGES := [
-	[33.4, 34.9, "कोईलवर पुल, सोन नदी"],
-	[361.0, 362.0, "नैनी पुल, यमुना नदी"],
-	[994.5, 995.3, "यमुना पुल, दिल्ली"],
-	[1325.0, 1326.1, "सतलुज पुल, फिल्लौर"],
-	[1430.0, 1431.4, "ब्यास नदी पुल"],
-	[1494.0, 1495.2, "रावी नदी पुल"],
-	[1574.0, 1574.6, "तवी नदी पुल"],
-	[1605.0, 1605.8, "पहाड़ी नाला पुल"],
-	[1628.0, 1628.9, "पहाड़ी नाला पुल"],
+	[17.0, 17.4, "बलान नदी पुल"],
+	[48.5, 49.0, "बूढ़ी गंडक पुल, समस्तीपुर"],
+	[100.5, 101.0, "बूढ़ी गंडक पुल, मुजफ्फरपुर"],
+	[158.6, 159.8, "गंडक पुल, हाजीपुर-सोनपुर"],
+	[388.0, 388.6, "राप्ती नदी पुल, गोरखपुर"],
+	[590.0, 591.6, "घाघरा पुल (एल्गिन ब्रिज)"],
+	[663.0, 663.5, "गोमती नदी पुल, लखनऊ"],
+	[989.0, 989.8, "रामगंगा पुल, मुरादाबाद"],
+	[1060.0, 1061.2, "गंगा पुल, गढ़मुक्तेश्वर"],
+	[1149.0, 1150.2, "यमुना पुल (लोहे का पुल), दिल्ली"],
 ]
-# tunnels on the Jammu - Katra hill section (approximate)
-const TUNNELS := [[1598.0, 1599.2], [1612.0, 1614.1], [1620.5, 1621.3], [1637.0, 1638.6], [1646.0, 1646.9]]
+const TUNNELS := []
 
-const COACHES := ["C18", "C17", "C16", "C15", "C14", "C13", "C12", "E2", "E1", "C11", "C10", "C9", "C8", "C7", "C6", "C5", "C4", "C3", "C2", "C1"]
+# loco + 22 LHB coaches (front to rear)
+const COACHES := ["WAP-7", "SLR", "GS", "GS", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "PC", "B1", "B2", "B3", "B4", "A1", "GS", "GS", "GS", "EOG"]
 
 static func count() -> int:
 	return S.size()
@@ -54,26 +90,25 @@ static func dep(i: int) -> int: return S[i][6]
 static func pf(i: int) -> int: return S[i][7]
 static func state(i: int) -> String: return S[i][8]
 static func big(i: int) -> bool: return S[i][9]
-static func punjab(i: int) -> bool: return S[i][8] == "PB" or S[i][8] == "HR"
+static func punjab(i: int) -> bool: return S[i][8] == "PB"
 
-static func train_no(i: int) -> String:
-	# leg 1 up to New Delhi, leg 2 after it
-	return TRAIN1 if i < 7 or (i == 7) else TRAIN2
+static func train_no(_i: int) -> String:
+	return TRAIN1
 
-static func train_no_for_leg(after_station: int) -> String:
-	return TRAIN1 if after_station < 7 else TRAIN2
+static func train_no_for_leg(_after_station: int) -> String:
+	return TRAIN1
 
-static func dest_hi(leg_station: int) -> String:
-	return "नई दिल्ली" if leg_station < 7 else "श्री माता वैष्णो देवी कटरा"
+static func dest_hi(_leg_station: int) -> String:
+	return "बठिंडा जंक्शन"
 
-static func dest_en(leg_station: int) -> String:
-	return "New Delhi" if leg_station < 7 else "Shri Mata Vaishno Devi Katra"
+static func dest_en(_leg_station: int) -> String:
+	return "Bathinda Junction"
 
-static func from_hi(leg_station: int) -> String:
-	return "पटना जंक्शन" if leg_station < 7 else "नई दिल्ली"
+static func from_hi(_leg_station: int) -> String:
+	return "बरौनी जंक्शन"
 
-static func from_en(leg_station: int) -> String:
-	return "Patna Junction" if leg_station < 7 else "New Delhi"
+static func from_en(_leg_station: int) -> String:
+	return "Barauni Junction"
 
 static func digits_hi(n: String) -> String:
 	var w := ["शून्य", "एक", "दो", "तीन", "चार", "पाँच", "छह", "सात", "आठ", "नौ"]
@@ -95,7 +130,7 @@ static func hhmm(m: float) -> String:
 	return "%02d:%02d" % [t / 60, t % 60]
 
 static func hilly(km_: float) -> bool:
-	return km_ > 1580.0
+	return false
 
 static func in_tunnel(km_: float) -> bool:
 	for t in TUNNELS:

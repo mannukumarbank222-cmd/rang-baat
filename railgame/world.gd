@@ -465,7 +465,7 @@ func _make_station(i: int) -> Node3D:
 	var big := Route.big(i)
 	var rng := RandomNumberGenerator.new(); rng.seed = i * 101 + 9
 	# local z: 0 = stop point for the train front, platform extends from -60 (ahead) to +L (behind)
-	var pa := -60.0; var pb := 520.0 if big else 470.0
+	var pa := -60.0; var pb := 570.0
 	var ph := PH
 	var plats := [[-12.5, -1.72], [7.0, 12.6], [21.3, 30.0]] if big else [[-10.0, -1.72], [7.0, 11.0]]
 	var p := Meshes.begin()
@@ -604,8 +604,8 @@ func _make_station(i: int) -> Node3D:
 	_board_bg(n, Vector3(-5.5, ph + 3.7, 90), Vector2(4.6, 0.55), Color(0.05, 0.25, 0.55))
 	pfb.position = Vector3(-5.5, ph + 3.7, 90.03)
 	n.add_child(pfb)
-	for car in 20:
-		var cz := car * 23.6 + 11.8
+	for car in VBTrain.CARS:
+		var cz := VBTrain.z_of(car) + 11.8
 		_board_bg(n, Vector3(-2.6, ph + 3.6, cz), Vector2(0.9, 0.42), Color(0.03, 0.03, 0.03))
 		var cl := Mat.label(Route.COACHES[car], 46, Color(1, 0.15, 0.1))
 		cl.position = Vector3(-2.6, ph + 3.6, cz + 0.03)

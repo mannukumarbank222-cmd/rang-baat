@@ -439,3 +439,197 @@ static func house(mat: Material, wall: Color, roof: Color, w: float, d: float, h
 		box(st, w / 2, w / 2 + 0.03, 1.0, 2.0, z, z + 0.9, Color(0.15, 0.2, 0.25))
 	box(st, w / 2, w / 2 + 0.03, 0.0, 2.1, -0.5, 0.5, Color(0.35, 0.22, 0.12))
 	return finish(st, mat)
+
+# ------------------------------------------------------------------ Avadh Assam rake (detailed)
+const LHB_LEN := 23.54
+const LHB_RED := Color(0.55, 0.07, 0.07)
+const LHB_GREY := Color(0.74, 0.75, 0.77)
+const LHB_ROOF := Color(0.52, 0.53, 0.55)
+const LHB_DOOR_Z := [0.75, LHB_LEN - 1.75]
+
+## one LHB coach; kind: "S" sleeper, "B"/"A" AC, "G" general, "L" SLR/EOG, "P" pantry
+static func lhb_car(mat: Material, kind: String) -> ArrayMesh:
+	var st := begin()
+	var L := LHB_LEN
+	var lower := LHB_RED
+	var upper := LHB_GREY
+	if kind == "L": lower = Color(0.42, 0.06, 0.06)
+	# body: lower red, grey window band and upper, rounded roof
+	for sd in [-1.0, 1.0]:
+		var x: float = sd * 1.6
+		quad(st, Vector3(x, 1.15, 0), Vector3(x, 1.15, L), Vector3(x, 2.1, L), Vector3(x, 2.1, 0), lower, 1.0, Vector3(0, 2.2, L / 2))
+		quad(st, Vector3(x, 2.1, 0), Vector3(x, 2.1, L), Vector3(x, 3.75, L), Vector3(x, 3.75, 0), upper, 1.0, Vector3(0, 2.2, L / 2))
+		# thin dark-red stripe over the windows
+		box(st, x - 0.012, x + 0.012, 3.32, 3.4, 0.3, L - 0.3, Color(0.5, 0.06, 0.06))
+		quad(st, Vector3(x, 3.75, 0), Vector3(x, 3.75, L), Vector3(sd * 1.25, 4.12, L), Vector3(sd * 1.25, 4.12, 0), LHB_ROOF, 1.0, Vector3(0, 2.0, L / 2))
+	quad(st, Vector3(-1.25, 4.12, 0), Vector3(-1.25, 4.12, L), Vector3(1.25, 4.12, L), Vector3(1.25, 4.12, 0), LHB_ROOF, 1.0, Vector3(0, 0, L / 2))
+	# end walls
+	for e in [[0.0, -1.0], [L, 1.0]]:
+		box(st, -1.6, 1.6, 1.15, 3.75, e[0] - 0.01, e[0] + 0.01, Color(0.6, 0.6, 0.62))
+	# windows
+	var wy0 := 2.25 if kind != "G" else 2.3
+	var wy1 := 3.15
+	var z := 3.2
+	var step := 1.9 if kind == "S" or kind == "G" else 2.35
+	var ww := 1.1 if kind == "S" or kind == "G" else 1.45
+	var zend := L - 3.2
+	if kind == "L": step = 4.2
+	while z + ww < zend:
+		for sd in [-1.0, 1.0]:
+			var x2: float = sd * 1.612
+			quad(st, Vector3(x2, wy0, z), Vector3(x2, wy0, z + ww), Vector3(x2, wy1, z + ww), Vector3(x2, wy1, z), GLASS, 1.0, Vector3(0, 2.6, z + ww / 2))
+			if kind == "S" or kind == "G":
+				# window bars
+				for b in 4:
+					var by: float = wy0 + 0.18 + b * 0.18
+					box(st, x2 - 0.01, x2 + 0.01, by, by + 0.025, z, z + ww, Color(0.55, 0.55, 0.57))
+		z += step
+	# door recesses and small door windows (doors themselves are separate meshes)
+	for dz in LHB_DOOR_Z:
+		for sd in [-1.0, 1.0]:
+			var x3: float = sd * 1.611
+			quad(st, Vector3(x3, 1.15, dz - 0.03), Vector3(x3, 1.15, dz + 1.03), Vector3(x3, 3.25, dz + 1.03), Vector3(x3, 3.25, dz - 0.03), Color(0.06, 0.06, 0.07), 1.0, Vector3(0, 2.2, dz + 0.5))
+			# foot step
+			box(st, sd * 1.45, sd * 1.62, 0.78, 0.84, dz, dz + 1.0, Color(0.2, 0.2, 0.2))
+	# underframe, tanks
+	box(st, -1.3, 1.3, 0.62, 1.15, 3.6, L - 3.6, Color(0.14, 0.14, 0.15))
+	box(st, -1.1, -0.3, 0.55, 0.95, 8.0, 11.0, Color(0.22, 0.22, 0.24))
+	# FIAT bogies: frame + springs + wheels drawn separately
+	for bz in [2.56, L - 2.56]:
+		box(st, -1.25, 1.25, 0.5, 0.85, bz - 1.5, bz + 1.5, Color(0.12, 0.12, 0.13))
+		for sd in [-1.0, 1.0]:
+			for az in [-0.6, 0.6]:
+				cyl(st, Vector3(sd * 1.05, 0.85, bz + az), Vector3(sd * 1.05, 1.12, bz + az), 0.11, 0.11, Color(0.8, 0.65, 0.1), 6)
+			# yellow axle-box covers
+			for az2 in [-1.28, 1.28]:
+				box(st, sd * 0.84, sd * 0.98, 0.32, 0.6, bz + az2 - 0.15, bz + az2 + 0.15, Color(0.85, 0.7, 0.1))
+	# roof: AC units on AC/pantry coaches, vents on others
+	if kind == "B" or kind == "A" or kind == "P":
+		for rz in [2.5, L - 4.5]:
+			box(st, -0.95, 0.95, 4.05, 4.4, rz, rz + 2.0, Color(0.82, 0.83, 0.85))
+			for g in 3:
+				cyl(st, Vector3(-0.5 + g * 0.5, 4.4, rz + 1.0), Vector3(-0.5 + g * 0.5, 4.43, rz + 1.0), 0.18, 0.18, Color(0.2, 0.2, 0.22), 8)
+	else:
+		var vz := 3.0
+		while vz < L - 3:
+			cyl(st, Vector3(0, 4.12, vz), Vector3(0, 4.3, vz), 0.15, 0.17, Color(0.45, 0.46, 0.48), 8)
+			vz += 3.4
+	if kind == "L":
+		# generator car louvers
+		for sd in [-1.0, 1.0]:
+			for q in 8:
+				box(st, sd * 1.6 - 0.02, sd * 1.6 + 0.02, 2.4 + q * 0.12, 2.45 + q * 0.12, 12.0, 17.0, Color(0.3, 0.3, 0.32))
+	# gangway bellows and buffers/couplers
+	box(st, -0.95, 0.95, 1.3, 3.55, L, L + 0.45, Color(0.08, 0.08, 0.08))
+	box(st, -0.25, 0.25, 0.95, 1.3, -0.25, 0.0, Color(0.15, 0.15, 0.15))
+	return finish(st, mat)
+
+static func lhb_door(mat: Material) -> ArrayMesh:
+	var st := begin()
+	box(st, -0.03, 0.03, 1.15, 2.1, 0.0, 1.0, LHB_RED)
+	box(st, -0.03, 0.03, 2.1, 3.25, 0.0, 1.0, LHB_GREY)
+	box(st, -0.04, 0.04, 2.45, 3.0, 0.3, 0.7, GLASS)
+	box(st, -0.05, 0.05, 1.6, 2.6, 0.1, 0.14, Color(0.75, 0.75, 0.75))
+	return finish(st, mat)
+
+const WAP7_LEN := 20.56
+const W7_RED := Color(0.78, 0.1, 0.07)
+const W7_CREAM := Color(0.96, 0.9, 0.74)
+const W7_BLUE := Color(0.08, 0.16, 0.42)
+
+## WAP-7 electric loco. z = 0 is the front buffer face, cab 1 leading.
+static func wap7(mat: Material) -> ArrayMesh:
+	var st := begin()
+	var L := WAP7_LEN
+	var c0 := 0.35; var c1 := L - 0.35
+	# main body sides with livery: red body, cream band, dark blue skirt line
+	for sd in [-1.0, 1.0]:
+		var x: float = sd * 1.55
+		quad(st, Vector3(x, 1.25, c0 + 2.2), Vector3(x, 1.25, c1 - 2.2), Vector3(x, 1.6, c1 - 2.2), Vector3(x, 1.6, c0 + 2.2), W7_BLUE, 1.0, Vector3(0, 2.5, L / 2))
+		quad(st, Vector3(x, 1.6, c0 + 2.2), Vector3(x, 1.6, c1 - 2.2), Vector3(x, 2.35, c1 - 2.2), Vector3(x, 2.35, c0 + 2.2), W7_RED, 1.0, Vector3(0, 2.5, L / 2))
+		quad(st, Vector3(x, 2.35, c0 + 2.2), Vector3(x, 2.35, c1 - 2.2), Vector3(x, 2.75, c1 - 2.2), Vector3(x, 2.75, c0 + 2.2), W7_CREAM, 1.0, Vector3(0, 2.5, L / 2))
+		quad(st, Vector3(x, 2.75, c0 + 2.2), Vector3(x, 2.75, c1 - 2.2), Vector3(x, 3.95, c1 - 2.2), Vector3(x, 3.95, c0 + 2.2), W7_RED, 1.0, Vector3(0, 2.5, L / 2))
+		# machine-room louvres
+		for q in 6:
+			var lz: float = 5.0 + q * 1.9
+			for r in 5:
+				box(st, x - sd * 0.0 - 0.02, x + 0.02, 2.95 + r * 0.16, 3.0 + r * 0.16, lz, lz + 1.3, Color(0.45, 0.07, 0.05))
+		# roof edge
+		quad(st, Vector3(x, 3.95, c0 + 2.2), Vector3(x, 3.95, c1 - 2.2), Vector3(sd * 1.2, 4.2, c1 - 2.2), Vector3(sd * 1.2, 4.2, c0 + 2.2), Color(0.5, 0.5, 0.52), 1.0, Vector3(0, 2.0, L / 2))
+	quad(st, Vector3(-1.2, 4.2, c0 + 2.2), Vector3(-1.2, 4.2, c1 - 2.2), Vector3(1.2, 4.2, c1 - 2.2), Vector3(1.2, 4.2, c0 + 2.2), Color(0.5, 0.5, 0.52), 1.0, Vector3(0, 0, L / 2))
+	# two cabs
+	for cab in [[c0, c0 + 2.2, -1.0], [c1, c1 - 2.2, 1.0]]:
+		var zf: float = cab[0]; var zb: float = cab[1]; var dir: float = cab[2]
+		var zmin := minf(zf, zb); var zmax := maxf(zf, zb)
+		# cab body
+		box(st, -1.55, 1.55, 1.25, 2.6, zmin, zmax, W7_RED)
+		box(st, -1.56, 1.56, 2.35, 2.75, zmin, zmax, W7_CREAM)
+		# cab sides above the band (the windscreen slopes back 0.6 m)
+		if dir < 0: box(st, -1.55, 1.55, 2.75, 3.95, zmin + 0.6, zmax, W7_RED)
+		else: box(st, -1.55, 1.55, 2.75, 3.95, zmin, zmax - 0.6, W7_RED)
+		# sloped windscreen face
+		var zt: float = zf + dir * 0.0
+		var zs: float = zf - dir * 0.6
+		quad(st, Vector3(-1.5, 2.75, zt), Vector3(1.5, 2.75, zt), Vector3(1.45, 3.95, zs), Vector3(-1.45, 3.95, zs), W7_RED, 1.0, Vector3(0, 3.0, zf - dir * 5))
+		# windscreen glass (two panes)
+		for sx in [-1.0, 1.0]:
+			var gx0: float = sx * 0.08; var gx1: float = sx * 1.3
+			var lo := 2.95; var hi := 3.72
+			var zlo: float = zf + dir * 0.012 - dir * 0.6 * (lo - 2.75) / 1.2
+			var zhi: float = zf + dir * 0.012 - dir * 0.6 * (hi - 2.75) / 1.2
+			quad(st, Vector3(minf(gx0, gx1), lo, zlo), Vector3(maxf(gx0, gx1), lo, zlo), Vector3(maxf(gx0, gx1), hi, zhi), Vector3(minf(gx0, gx1), hi, zhi), GLASS, 1.0, Vector3(0, 3.0, zf - dir * 5))
+		# front face lower with cream band and number plate area
+		quad(st, Vector3(-1.55, 1.25, zf), Vector3(1.55, 1.25, zf), Vector3(1.55, 2.75, zf), Vector3(-1.55, 2.75, zf), W7_RED, 1.0, Vector3(0, 2.0, zf - dir * 5))
+		box(st, -1.56, 1.56, 2.35, 2.75, zf - 0.02, zf + 0.02, W7_CREAM)
+		# cab side windows and doors
+		for sd in [-1.0, 1.0]:
+			var x4: float = sd * 1.562
+			var wz: float = zf - dir * 0.9
+			quad(st, Vector3(x4, 2.95, wz - 0.45), Vector3(x4, 2.95, wz + 0.45), Vector3(x4, 3.6, wz + 0.45), Vector3(x4, 3.6, wz - 0.45), GLASS, 1.0, Vector3(0, 3, wz))
+			var dz2: float = zf - dir * 1.75
+			quad(st, Vector3(x4, 1.35, dz2 - 0.35), Vector3(x4, 1.35, dz2 + 0.35), Vector3(x4, 3.6, dz2 + 0.35), Vector3(x4, 3.6, dz2 - 0.35), Color(0.5, 0.06, 0.05), 1.0, Vector3(0, 3, dz2))
+			# grab rails
+			cyl(st, Vector3(x4 + sd * 0.05, 1.4, dz2 + 0.42), Vector3(x4 + sd * 0.05, 3.3, dz2 + 0.42), 0.025, 0.025, Color(0.85, 0.85, 0.85), 5, false)
+		# buffer beam, buffers, coupler, cow-catcher
+		box(st, -1.5, 1.5, 0.85, 1.25, zf - dir * 0.0 - 0.15, zf + 0.15, Color(0.12, 0.12, 0.13))
+		for bx in [-0.95, 0.95]:
+			cyl(st, Vector3(bx, 1.05, zf), Vector3(bx, 1.05, zf + dir * 0.45), 0.2, 0.2, Color(0.15, 0.15, 0.16), 10)
+		box(st, -0.18, 0.18, 0.9, 1.15, minf(zf, zf + dir * 0.55), maxf(zf, zf + dir * 0.55), Color(0.2, 0.2, 0.2))
+		quad(st, Vector3(-1.45, 0.85, zf + dir * 0.15), Vector3(1.45, 0.85, zf + dir * 0.15), Vector3(1.2, 0.3, zf + dir * 0.55), Vector3(-1.2, 0.3, zf + dir * 0.55), Color(0.18, 0.18, 0.19), 1.0, Vector3(0, 3, zf - dir * 5))
+		# marker lights frames
+		for mx in [-1.15, 1.15]:
+			box(st, mx - 0.18, mx + 0.18, 1.55, 1.8, zf + dir * 0.01 - 0.01, zf + dir * 0.01 + 0.01, Color(0.1, 0.1, 0.1))
+	# underframe tanks and transformer
+	box(st, -1.3, 1.3, 0.75, 1.25, 4.8, L - 4.8, Color(0.13, 0.13, 0.14))
+	box(st, -1.1, 1.1, 0.5, 0.75, 8.0, 12.5, Color(0.2, 0.2, 0.22))
+	# Co-Co bogies frames
+	for bz in [4.1, L - 4.1]:
+		box(st, -1.3, 1.3, 0.45, 1.0, bz - 2.3, bz + 2.3, Color(0.11, 0.11, 0.12))
+		for sd in [-1.0, 1.0]:
+			for az in [-1.0, 1.0]:
+				cyl(st, Vector3(sd * 1.15, 1.0, bz + az), Vector3(sd * 1.15, 1.25, bz + az), 0.13, 0.13, Color(0.75, 0.6, 0.1), 6)
+	# roof: two pantographs, main circuit breaker, insulators, roof bus bar
+	for pz in [4.2, L - 4.2]:
+		box(st, -0.6, 0.6, 4.2, 4.32, pz - 1.0, pz + 1.0, Color(0.3, 0.3, 0.3))
+		for ix in [-0.45, 0.45]:
+			cyl(st, Vector3(ix, 4.2, pz - 0.6), Vector3(ix, 4.45, pz - 0.6), 0.07, 0.06, Color(0.75, 0.55, 0.35), 6)
+			cyl(st, Vector3(ix, 4.2, pz + 0.6), Vector3(ix, 4.45, pz + 0.6), 0.07, 0.06, Color(0.75, 0.55, 0.35), 6)
+	# leading pantograph raised (rear one), front one folded
+	var pr := L - 4.2
+	cyl(st, Vector3(0, 4.45, pr + 0.8), Vector3(0, 5.25, pr - 0.4), 0.04, 0.04, Color(0.25, 0.25, 0.25), 5, false)
+	cyl(st, Vector3(0, 5.25, pr - 0.4), Vector3(0, 5.85, pr + 0.5), 0.035, 0.035, Color(0.25, 0.25, 0.25), 5, false)
+	cyl(st, Vector3(-0.85, 5.85, pr + 0.5), Vector3(0.85, 5.85, pr + 0.5), 0.045, 0.045, Color(0.15, 0.15, 0.15), 5, false)
+	var pf := 4.2
+	cyl(st, Vector3(0, 4.45, pf - 0.8), Vector3(0, 4.6, pf + 0.8), 0.04, 0.04, Color(0.25, 0.25, 0.25), 5, false)
+	cyl(st, Vector3(-0.85, 4.62, pf + 0.8), Vector3(0.85, 4.62, pf + 0.8), 0.045, 0.045, Color(0.15, 0.15, 0.15), 5, false)
+	box(st, -0.25, 0.25, 4.2, 4.5, L / 2 - 1.0, L / 2 + 1.0, Color(0.55, 0.55, 0.57))
+	cyl(st, Vector3(0, 4.42, 5.2), Vector3(0, 4.42, L - 5.2), 0.04, 0.04, Color(0.7, 0.55, 0.3), 5, false)
+	return finish(st, mat)
+
+static func wap7_lights(mat: Material) -> ArrayMesh:
+	var st := begin()
+	# twin headlight in the roof dome and two marker lights
+	ell(st, Vector3(0, 3.82, 0.0), Vector3(0.22, 0.11, 0.06), Color(1, 1, 0.9), 8, 5)
+	for mx in [-1.15, 1.15]:
+		ell(st, Vector3(mx, 1.68, -0.03), Vector3(0.1, 0.07, 0.04), Color(1, 1, 0.85), 8, 5)
+	return finish(st, mat)
