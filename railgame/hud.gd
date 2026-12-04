@@ -18,18 +18,20 @@ func _r(name: String) -> Rect2:
 func _layout() -> void:
 	var W := size.x; var H := size.y
 	var u := H / 100.0
-	rects["power"] = Rect2(W * 0.012, H * 0.3, W * 0.075, H * 0.62)
-	rects["brake"] = Rect2(W * 0.913, H * 0.3, W * 0.075, H * 0.62)
-	var by := H * 0.84; var bh := H * 0.13; var bw := W * 0.095
-	rects["horn"] = Rect2(W * 0.11, by, bw, bh)
-	rects["htype"] = Rect2(W * 0.11, by - bh * 0.62, bw, bh * 0.55)
-	rects["doors"] = Rect2(W * 0.215, by, bw * 1.25, bh)
-	rects["vcd"] = Rect2(W * 0.345, by, bw * 0.8, bh)
-	rects["cam"] = Rect2(W * 0.585, by, bw * 1.1, bh)
-	rects["ff"] = Rect2(W * 0.7, by, bw * 0.8, bh)
-	rects["eb"] = Rect2(W * 0.8, by, bw * 0.95, bh)
-	rects["pause"] = Rect2(W - u * 11, u * 1, u * 10, u * 8)
-	rects["menu"] = Rect2(W - u * 22, u * 1, u * 10, u * 8)
+	# levers kept away from the screen edges: Android's edge swipe (back gesture / nav bar)
+	# swallows touches there
+	rects["power"] = Rect2(W * 0.045, H * 0.34, W * 0.07, H * 0.5)
+	rects["brake"] = Rect2(W * 0.885, H * 0.34, W * 0.07, H * 0.5)
+	var by := H * 0.84; var bh := H * 0.13; var bw := W * 0.09
+	rects["horn"] = Rect2(W * 0.13, by, bw, bh)
+	rects["htype"] = Rect2(W * 0.13, by - bh * 0.62, bw, bh * 0.55)
+	rects["doors"] = Rect2(W * 0.23, by, bw * 1.2, bh)
+	rects["vcd"] = Rect2(W * 0.346, by, bw * 0.8, bh)
+	rects["cam"] = Rect2(W * 0.585, by, bw * 1.05, bh)
+	rects["ff"] = Rect2(W * 0.685, by, bw * 0.75, bh)
+	rects["eb"] = Rect2(W * 0.76, by, bw * 1.1, bh)
+	rects["pause"] = Rect2(W - u * 19, u * 2, u * 11, u * 8)
+	rects["menu"] = Rect2(W - u * 31, u * 2, u * 11, u * 8)
 
 func _text(t: String, p: Vector2, sz: int, col := Color.WHITE, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
 	draw_string(font, p, t, align, w, sz, col)
@@ -143,6 +145,10 @@ func _draw() -> void:
 	if m.paused:
 		_text("रुका हुआ", Vector2(0, H * 0.5), int(u * 8), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, W)
 
+	# small ring where the last touch landed, so a missed touch is easy to see
+	if Time.get_ticks_msec() / 1000.0 - tap_t < 0.35:
+		draw_arc(tap_pos, size.y * 0.03, 0, TAU, 24, Color(1, 1, 1, 0.8), 3.0)
+
 func _lever(name: String, val: float, label: String, col: Color, vt: String) -> void:
 	var r := _r(name)
 	var u := size.y / 100.0
@@ -161,10 +167,20 @@ func _lever_value(name: String, y: float) -> float:
 	var top := r.position.y + u * 5; var h := r.size.y - u * 10
 	return clampf(1.0 - (y - top) / h, 0, 1)
 
+var tap_pos := Vector2.ZERO
+var tap_t := -10.0
+
+func _notification(what: int) -> void:
+	# when Android takes the focus away (nav bar, notification shade, call) forget all touches
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		touches.clear(); look_last.clear()
+		if main != null: main.audio.horn = false
+
 func _input(ev: InputEvent) -> void:
 	if not visible or main == null: return
 	if ev is InputEventScreenTouch:
 		var p: Vector2 = ev.position
+		if ev.pressed: tap_pos = p; tap_t = Time.get_ticks_msec() / 1000.0
 		if ev.pressed:
 			var role := _hit(p)
 			touches[ev.index] = role

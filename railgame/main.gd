@@ -194,6 +194,15 @@ func _simtest() -> void:
 		if v * 3.6 > _limit_now() - 5: power = 0.0
 		else: power = 1.0
 	print("T3 s=", s, " v=", v * 3.6, " phase=", phase, " score=", score, " msg=", msg, " chunks=", world.chunks.size(), " fps=", Engine.get_frames_per_second())
+	for nm in ["brake", "power", "eb"]:
+		var r: Rect2 = hud._r(nm)
+		var e := InputEventScreenTouch.new(); e.index = 0; e.pressed = true; e.position = r.position + Vector2(r.size.x * 0.5, r.size.y * 0.3)
+		hud._input(e)
+		await get_tree().process_frame
+		var e2 := InputEventScreenTouch.new(); e2.index = 0; e2.pressed = false; e2.position = e.position
+		hud._input(e2)
+		await get_tree().process_frame
+		print("T4 ", nm, " r=", r, " hudsize=", hud.size, " vis=", hud.visible, " paused=", paused, " brake=", brake, " power=", power, " emergency=", emergency)
 	get_tree().quit()
 
 func _shots() -> void:
