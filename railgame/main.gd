@@ -109,6 +109,8 @@ func _ready() -> void:
 		_simtest()
 	if "--chaos" in OS.get_cmdline_user_args():
 		_chaos()
+	if "--resumetest" in OS.get_cmdline_user_args():
+		_resumetest()
 	if "--sweep" in OS.get_cmdline_user_args():
 		_sweep()
 
@@ -386,6 +388,67 @@ func _save() -> void:
 	cf.set_value("g", "score", score)
 	cf.save(SAVE)
 
+# --- mid-run checkpoint: if Android stops giving touches, a restart continues from the same spot ---
+var ckpt_t := 0.0
+func _checkpoint() -> void:
+	var cf := ConfigFile.new()
+	cf.load(SAVE)
+	if phase == RUN and v > 0.0:
+		cf.set_value("run", "target", target)
+		cf.set_value("run", "start_i", start_i)
+		cf.set_value("run", "s", s)
+		cf.set_value("run", "v", v)
+		cf.set_value("run", "clock", clock)
+		cf.set_value("run", "score", score)
+	elif cf.has_section("run"):
+		cf.erase_section("run")
+	cf.save(SAVE)
+
+func _resumetest() -> void:
+	await get_tree().process_frame
+	reset_save()
+	start_from(3, false)
+	s = Route.km(3) * 1000.0 + 9000.0; phase = RUN; v = 33.0; clock += 600; score = 77
+	_checkpoint()
+	print("CK has=", has_run_checkpoint())
+	start_from(0, false)
+	resume_run()
+	print("RESUMED s=", s, " v=", v * 3.6, " phase=", phase, " target=", target, " score=", score)
+	power = 0.5
+	for f in 120: await get_tree().process_frame
+	print("AFTER s=", s, " v=", v * 3.6, " phase=", phase, " msg=", msg)
+	get_tree().quit()
+
+func has_run_checkpoint() -> bool:
+	var cf := ConfigFile.new()
+	return cf.load(SAVE) == OK and cf.has_section("run")
+
+func resume_run() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(SAVE) != OK or not cf.has_section("run"):
+		start_from(saved_station(), true)
+		return
+	var tg: int = cf.get_value("run", "target", 1)
+	start_from(clampi(tg - 1, 0, Route.count() - 2), true)
+	start_i = cf.get_value("run", "start_i", tg - 1)
+	s = cf.get_value("run", "s", s)
+	clock = cf.get_value("run", "clock", clock)
+	score = cf.get_value("run", "score", score)
+	v = cf.get_value("run", "v", 0.0)
+	power = 0.0; brake = 0.0; brake_act = 0.0
+	phase = RUN
+	guard_given = true; doors_cmd = false
+	for g in signals:
+		if g["pos"] < s: g["held"] = false
+	sig_ptr = 0
+	_next_signal()
+	for c in world.get_children(): c.queue_free()
+	world.chunks.clear(); world.stations.clear(); world.signal_nodes.clear(); world.crowd.clear(); world.crowd_station = -1; world.oncoming = null
+	world.base = s
+	for k in 14: world.update(s)
+	audio.queue.clear()
+	_say("जहाँ छोड़ा था वहीं से गाड़ी चल रही है — पावर/ब्रेक संभालिए")
+
 func saved_station() -> int:
 	var cf := ConfigFile.new()
 	if cf.load(SAVE) != OK: return 0
@@ -404,7 +467,15 @@ func reset_save() -> void:
 # =====================================================================
 var slow_t := 0.0
 var quality := 2
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if hud != null and hud.visible: _checkpoint()
+
 func _process(delta: float) -> void:
+	ckpt_t += delta
+	if ckpt_t > 4.0 and hud != null and hud.visible and not paused:
+		ckpt_t = 0.0
+		_checkpoint()
 	var dt := minf(delta, 0.05)
 	# if the phone is struggling, lower the graphics so the controls stay responsive
 	if delta > 0.045: slow_t += delta

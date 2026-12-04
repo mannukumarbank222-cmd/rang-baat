@@ -36,7 +36,9 @@ func _ready() -> void:
 	var cont := Button.new()
 	cont.name = "Continue"
 	cont.custom_minimum_size = Vector2(0, 80)
-	cont.pressed.connect(func(): main.start_from(main.saved_station(), true))
+	cont.pressed.connect(func():
+		if main.has_run_checkpoint(): main.resume_run()
+		else: main.start_from(main.saved_station(), true))
 	left.add_child(cont)
 	var resume := Button.new()
 	resume.name = "Resume"
@@ -93,7 +95,7 @@ func _ready() -> void:
 		+ "• लाल सिग्नल कभी पार मत कीजिए: ड्यूटी खत्म। कवच तेज़ गति या लाल सिग्नल पर खुद ब्रेक लगाता है।\n" \
 		+ "• गति सीमा: 130, पुल 100, कॉशन ऑर्डर 75/50, दिल्ली क्षेत्र 60, पहाड़ी खंड 75, यार्ड 30।\n" \
 		+ "• स्टेशन पर '20 रुकें' बोर्ड के सामने रोकिए: जितना सही, उतने अंक। समय पर पहुँचने के भी अंक।\n" \
-		+ "• हर 70 सेकंड में VCD दबाइए (ब्रेक या पावर हिलाने से भी चलता है), वरना इमरजेंसी ब्रेक।\n" \
+		+ "• हर 70 सेकंड में VCD दबाइए (ब्रेक या पावर हिलाने से भी चलता है), वरना चेतावनी और अंक कटेंगे।\n" \
 		+ "• कैमरा बटन: 10 कैमरे। स्क्रीन पर उंगली घुमाकर चारों तरफ देखिए। x2/x4/x8 से समय तेज़।\n" \
 		+ "• घोषणाएँ फ़ोन की Google बोली (TTS) से होती हैं: सेटिंग में हिंदी आवाज़ डाउनलोड रखें।"
 	right.add_child(help)
@@ -103,6 +105,7 @@ func _refresh() -> void:
 	var c: Button = find_child("Continue", true, false)
 	var st: int = main.saved_station() if main else 0
 	c.text = "जारी रखें: %s से" % Route.hi(st)
+	if main and main.has_run_checkpoint(): c.text = "जहाँ छोड़ा था वहीं से जारी रखें"
 	var r: Button = find_child("Resume", true, false)
 	r.visible = main != null and main.phase != main.MENU
 
