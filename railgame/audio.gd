@@ -30,6 +30,15 @@ var queue := []
 var wait_until := 0.0
 var voices := {}
 var tts_ok := false
+var voice_on := true
+# speech runs on its own thread so the game loop / touch input never waits on Android's TTS
+var tts_thread: Thread
+var tts_mutex := Mutex.new()
+var tts_sem := Semaphore.new()
+var tts_jobs := []
+var tts_quit := false
+var last_tts_ms := 0
+var tts_busy_since := 0
 
 func _ready() -> void:
 	player = AudioStreamPlayer.new()
@@ -46,6 +55,28 @@ func _ready() -> void:
 			var v := DisplayServer.tts_get_voices_for_language(lang)
 			if v.size() > 0: voices[lang] = v[0]
 		if not voices.has("pa") and voices.has("hi"): voices["pa"] = voices["hi"]
+		tts_thread = Thread.new()
+		tts_thread.start(_tts_worker)
+
+func _tts_worker() -> void:
+	while true:
+		tts_sem.wait()
+		tts_mutex.lock()
+		if tts_quit:
+			tts_mutex.unlock()
+			return
+		var job = tts_jobs.pop_front() if not tts_jobs.is_empty() else null
+		tts_mutex.unlock()
+		if job == null: continue
+		tts_busy_since = Time.get_ticks_msec()
+		DisplayServer.tts_speak(job[0], job[1], 90, 1.0, 0.95)
+		tts_busy_since = 0
+
+func _exit_tree() -> void:
+	if tts_thread != null:
+		tts_mutex.lock(); tts_quit = true; tts_mutex.unlock()
+		tts_sem.post()
+		tts_thread.wait_to_finish()
 
 func chime() -> void: chime_t = 0.0
 func whistle() -> void: whistle_t = 0.0
@@ -73,8 +104,12 @@ func _speech(now: float) -> void:
 	if tts_ok:
 		var v: String = voices.get(it[0], voices.get("hi", ""))
 		if v == "" and voices.size() > 0: v = voices.values()[0]
-		if v != "":
-			DisplayServer.tts_speak(it[1], v, 90, 1.0, 0.95)
+		if v != "" and voice_on and tts_thread != null:
+			tts_mutex.lock()
+			if tts_jobs.size() < 3: tts_jobs.append([it[1], v])
+			tts_mutex.unlock()
+			tts_sem.post()
+			last_tts_ms = Time.get_ticks_msec()
 	# no per-frame tts_is_speaking() polling (JNI lock on Android); estimate the length instead
 	wait_until = now + 1.0 + it[1].length() * 0.075
 

@@ -145,6 +145,12 @@ func _draw() -> void:
 	if m.paused:
 		_text("रुका हुआ", Vector2(0, H * 0.5), int(u * 8), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, W)
 
+	# tiny diagnostics line (frame counter / seconds since last touch / since last voice)
+	frames += 1
+	var nowm := Time.get_ticks_msec()
+	var tb: int = m.audio.tts_busy_since
+	var diag := "F%d  T%d  V%d%s  %dfps" % [frames % 1000, (nowm - last_input_ms) / 1000, (nowm - m.audio.last_tts_ms) / 1000, " B" if tb > 0 and nowm - tb > 1500 else "", Engine.get_frames_per_second()]
+	_text(diag, Vector2(W * 0.005, H * 0.99), int(u * 2.2), Color(1, 1, 1, 0.55))
 	# small ring where the last touch landed, so a missed touch is easy to see
 	if Time.get_ticks_msec() / 1000.0 - tap_t < 0.35:
 		draw_arc(tap_pos, size.y * 0.03, 0, TAU, 24, Color(1, 1, 1, 0.8), 3.0)
@@ -167,6 +173,8 @@ func _lever_value(name: String, y: float) -> float:
 	var top := r.position.y + u * 5; var h := r.size.y - u * 10
 	return clampf(1.0 - (y - top) / h, 0, 1)
 
+var last_input_ms := 0
+var frames := 0
 var tap_pos := Vector2.ZERO
 var tap_t := -10.0
 
@@ -181,6 +189,7 @@ func _input(ev: InputEvent) -> void:
 	if ev is InputEventScreenTouch:
 		var p: Vector2 = ev.position
 		if ev.pressed: tap_pos = p; tap_t = Time.get_ticks_msec() / 1000.0
+		last_input_ms = Time.get_ticks_msec()
 		if ev.pressed:
 			var role := _hit(p)
 			touches[ev.index] = role

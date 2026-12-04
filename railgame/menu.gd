@@ -49,6 +49,13 @@ func _ready() -> void:
 	hb.custom_minimum_size = Vector2(0, 70)
 	hb.pressed.connect(func(): help.visible = not help.visible; list.get_parent().visible = not help.visible)
 	left.add_child(hb)
+	var vb := Button.new()
+	vb.text = "घोषणा की आवाज़: चालू"
+	vb.custom_minimum_size = Vector2(0, 60)
+	vb.pressed.connect(func():
+		main.audio.voice_on = not main.audio.voice_on
+		vb.text = "घोषणा की आवाज़: " + ("चालू" if main.audio.voice_on else "बंद"))
+	left.add_child(vb)
 	var rs := Button.new()
 	rs.text = "स्कोर और प्रगति रीसेट करें"
 	rs.custom_minimum_size = Vector2(0, 60)
