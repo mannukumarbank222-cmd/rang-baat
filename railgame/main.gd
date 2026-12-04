@@ -1,5 +1,5 @@
 extends Node3D
-## Avadh Assam Pilot: 15909 Barauni Jn -> Bathinda Jn (WAP-7 + 21 LHB).
+## Avadh Assam Pilot: 15909 Barauni Jn -> Bathinda Jn (WAP-7 + 23 LHB).
 
 const MPS := 110.0
 const MASS := 1.32e6
@@ -690,10 +690,12 @@ func _announce_soon(to_stop: float) -> void:
 	var lines := [["hi", "यात्रीगण कृपया ध्यान दें। %s से चलकर %s को जाने वाली गाड़ी संख्या %s, अवध असम एक्सप्रेस,%s थोड़ी ही देर में प्लेटफॉर्म संख्या %d पर आने वाली है।" % [Route.from_hi(st - 1), Route.dest_hi(st - 1), Route.digits_hi(tn), dl, Route.pf(st)]],
 		["en", "May I have your attention please. Train number %s, %s to %s Avadh Assam Express,%s is expected shortly on platform number %d." % [Route.digits_en(tn), Route.from_en(st - 1), Route.dest_en(st - 1), " running late by %d minutes," % late if late >= 5 else "", Route.pf(st)]]]
 	if Route.punjab(st):
-		lines.append(["pa", "ਯਾਤਰੀ ਕਿਰਪਾ ਕਰਕੇ ਧਿਆਨ ਦੇਣ। ਗੱਡੀ ਨੰਬਰ %s ਵੰਦੇ ਭਾਰਤ ਐਕਸਪ੍ਰੈਸ ਥੋੜ੍ਹੀ ਦੇਰ ਵਿੱਚ ਪਲੇਟਫਾਰਮ ਨੰਬਰ %d ਉੱਤੇ ਆਉਣ ਵਾਲੀ ਹੈ।" % [" ".join(tn.split("")), Route.pf(st)]])
+		lines.append(["pa", "ਯਾਤਰੀ ਕਿਰਪਾ ਕਰਕੇ ਧਿਆਨ ਦੇਣ। ਗੱਡੀ ਨੰਬਰ %s ਅਵਧ ਅਸਮ ਐਕਸਪ੍ਰੈਸ ਥੋੜ੍ਹੀ ਦੇਰ ਵਿੱਚ ਪਲੇਟਫਾਰਮ ਨੰਬਰ %d ਉੱਤੇ ਆਉਣ ਵਾਲੀ ਹੈ।" % [" ".join(tn.split("")), Route.pf(st)]])
 	var coaches := []
+	var sp := {"WAP-7": "इंजन", "HCP": "पार्सल यान", "EOG": "पावर कार", "GN": "जनरल", "PC": "पैंट्री कार", "HA1": "एच ए वन"}
 	for c in Route.COACHES:
-		coaches.append(("ई " if c.begins_with("E") else "सी ") + c.substr(1))
+		if sp.has(c): coaches.append(sp[c])
+		else: coaches.append(c.substr(0, 1) + " " + c.substr(1))
 	lines.append(["hi", "इंजन की ओर से डिब्बों की स्थिति इस प्रकार है: " + ", ".join(coaches) + "।"])
 	audio.announce(lines)
 	_say("%s: गाड़ी आने की घोषणा" % Route.hi(st))

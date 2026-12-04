@@ -74,8 +74,8 @@ const BRIDGES := [
 ]
 const TUNNELS := []
 
-# loco + 22 LHB coaches (front to rear)
-const COACHES := ["WAP-7", "SLR", "GS", "GS", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "PC", "B1", "B2", "B3", "B4", "A1", "GS", "GS", "GS", "EOG"]
+# loco + 23 LHB coaches (15909 as per indiarailinfo, Nov 2026) (front to rear)
+const COACHES := ["WAP-7", "HCP", "EOG", "GN", "B1", "B2", "B3", "B4", "B5", "B6", "A1", "A2", "HA1", "PC", "S1", "S2", "S3", "S4", "S5", "S6", "GN", "GN", "GN", "EOG"]
 
 static func count() -> int:
 	return S.size()

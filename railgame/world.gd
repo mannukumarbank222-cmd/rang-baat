@@ -465,7 +465,7 @@ func _make_station(i: int) -> Node3D:
 	var big := Route.big(i)
 	var rng := RandomNumberGenerator.new(); rng.seed = i * 101 + 9
 	# local z: 0 = stop point for the train front, platform extends from -60 (ahead) to +L (behind)
-	var pa := -60.0; var pb := 570.0
+	var pa := -60.0; var pb := 620.0
 	var ph := PH
 	var plats := [[-12.5, -1.72], [7.0, 12.6], [21.3, 30.0]] if big else [[-10.0, -1.72], [7.0, 11.0]]
 	var p := Meshes.begin()

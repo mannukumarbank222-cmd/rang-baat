@@ -1,8 +1,8 @@
 extends Node3D
 class_name VBTrain
-## 15909 Avadh Assam Express: WAP-7 loco + 21 LHB coaches. Local z=0 is the loco's front buffer, the rake extends towards +z.
+## 15909 Avadh Assam Express: WAP-7 loco + 23 LHB coaches. Local z=0 is the loco's front buffer, the rake extends towards +z.
 
-const CARS := 22
+const CARS := 24
 const PITCH := 24.0   # LHB coach + gangway (used for camera offsets)
 const LOCO_PITCH := 20.9
 var length_m := LOCO_PITCH + (CARS - 1) * PITCH
@@ -23,9 +23,10 @@ static func z_of(i: int) -> float:
 
 static func kind_of(code: String) -> String:
 	if code == "WAP-7": return "W"
-	if code == "SLR" or code == "EOG": return "L"
+	if code == "SLR" or code == "EOG" or code == "HCP": return "L"
 	if code == "PC": return "P"
-	if code.begins_with("GS"): return "G"
+	if code.begins_with("GS") or code == "GN": return "G"
+	if code.begins_with("HA"): return "A"
 	if code.begins_with("B"): return "B"
 	if code.begins_with("A"): return "A"
 	return "S"
