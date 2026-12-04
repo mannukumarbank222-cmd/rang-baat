@@ -490,33 +490,18 @@ func _step(dt: float) -> void:
 	var lim := _limit_now()
 	var kmh := v * 3.6
 	kavach_warn = false
-	if kmh > lim + 2:
-		over_t += dt
-		kavach_warn = true
-		if over_t > 1.0: score -= 1; over_t = 0.5
-		if msg_until < sim_t: _say("गति सीमा %d km/h — धीमा कीजिए" % int(lim))
-	else: over_t = 0
-	if kmh > lim + 6 and not kavach:
-		kavach = true; score -= 40
-		audio.urgent("कवच चेतावनी: अधिक गति। ब्रेक लगाइए।")
-		_say("कवच चेतावनी: गति कम कीजिए (-40)")
+	kavach = false
+	# free driving: speed limits are advice only (no penalty, no warning beeps)
+	over_t = 0
 	var g := _next_signal()
 	if not g.is_empty():
 		var dist: float = g["pos"] - s
 		if g["aspect"] == 0 and v > 0.3:
-			var allow := sqrt(2.0 * 0.6 * maxf(0.0, dist - 25.0))
-			if v > allow + 0.6: kavach_warn = true
-			if v > allow + 2.5 and not kavach:
-				kavach = true; score -= 60
-				audio.urgent("कवच चेतावनी: आगे सिग्नल लाल है। ब्रेक लगाइए।")
-				_say("कवच चेतावनी: लाल सिग्नल — ब्रेक लगाइए (-60)")
 			if dist < 1800 and red_warned != g["id"] and g["kind"] != "starter" and phase == RUN:
 				red_warned = g["id"]
 				audio.say("hi", "सावधान, आगे सिग्नल लाल है।")
 		if dist < 0 and g["aspect"] == 0 and v > 0.1:
 			_spad()
-	if kavach and kmh < lim - 3 and (g.is_empty() or g["aspect"] != 0 or v < 0.5):
-		kavach = false
 	# --- run phase events ---
 	if phase == RUN:
 		var to_stop := Route.km(target) * 1000.0 - s

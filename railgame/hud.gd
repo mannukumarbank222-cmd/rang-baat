@@ -95,14 +95,12 @@ func _draw() -> void:
 	draw_circle(lc, u * 5, Color(1, 1, 1))
 	draw_arc(lc, u * 4.6, 0, TAU, 40, Color(0.85, 0.05, 0.05), u * 0.9)
 	_text(str(int(lim)), Vector2(lc.x - u * 5, lc.y + u * 1.4), int(u * 3.6), Color.BLACK, HORIZONTAL_ALIGNMENT_CENTER, u * 10)
-	var kv := "कवच: सामान्य"
+	var kv := "गति: आपकी मर्ज़ी"
 	var kc := Color(0.5, 1, 0.6)
-	if m.kavach: kv = "कवच: ब्रेक लगाइए!"; kc = Color(1, 0.3, 0.2)
-	elif m.kavach_warn: kv = "कवच: चेतावनी"; kc = Color(1, 0.8, 0.2)
 	_text(kv, Vector2(pr.position.x + u * 10, pr.position.y + u * 14), int(u * 2.8), kc)
 	var z: Dictionary = m._next_zone()
 	if not z.is_empty() and z["a"] - m.s < 5000:
-		_text("आगे %d km/h: %d m" % [z["limit"], int(z["a"] - m.s)], Vector2(pr.position.x + u * 10, pr.position.y + u * 18.5), int(u * 2.5), Color(1, 0.9, 0.6))
+		_text("सलाह: आगे %d km/h, %d m" % [z["limit"], int(z["a"] - m.s)], Vector2(pr.position.x + u * 10, pr.position.y + u * 18.5), int(u * 2.5), Color(1, 0.9, 0.6))
 	# --- levers ---
 	_lever("power", m.power, "पावर", Color(0.2, 0.75, 0.35), "%d%%" % int(m.power * 100))
 	_lever("brake", m.brake, "ब्रेक", Color(0.9, 0.3, 0.2), "%d%%" % int(m.brake * 100))
@@ -114,9 +112,7 @@ func _draw() -> void:
 	var a0 := PI * 0.8; var a1 := PI * 2.2
 	draw_arc(sc, rr, a0, a1, 50, Color(0.4, 0.4, 0.45), u * 1.2)
 	var fr := clampf(kmh / 160.0, 0, 1)
-	draw_arc(sc, rr, a0, lerpf(a0, a1, fr), 50, Color(0.2, 0.8, 1.0) if kmh <= lim + 2 else Color(1, 0.3, 0.2), u * 1.2)
-	var la := lerpf(a0, a1, clampf(lim / 160.0, 0, 1))
-	draw_line(sc + Vector2(cos(la), sin(la)) * (rr - u * 2), sc + Vector2(cos(la), sin(la)) * (rr + u * 1.5), Color(1, 0.2, 0.2), u * 0.7)
+	draw_arc(sc, rr, a0, lerpf(a0, a1, fr), 50, Color(0.2, 0.8, 1.0), u * 1.2)
 	_text("%d" % int(round(kmh)), Vector2(sc.x - rr, sc.y + u * 2.0), int(u * 7), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, rr * 2)
 	_text("km/h", Vector2(sc.x - rr, sc.y + u * 6.2), int(u * 2.4), Color(0.7, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, rr * 2)
 	# --- buttons ---
