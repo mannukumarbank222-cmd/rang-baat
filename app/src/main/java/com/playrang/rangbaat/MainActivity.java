@@ -312,11 +312,13 @@ public class MainActivity extends Activity {
     List<DocumentSnapshot> src = tab == 0 ? chats : tab == 1 ? people : calls;
     String me = auth.getCurrentUser() != null ? auth.getCurrentUser().getUid() : "";
     for (DocumentSnapshot d : src) {
-      if (isHidden(d, me)) continue;
-      if (query.isEmpty()) { shown.add(d); continue; }
+      if (query.isEmpty()) { if (!isHidden(d, me)) shown.add(d); continue; }
+      if (tab == 2 && isHidden(d, me)) continue;
       String n = tab == 1 ? d.getString("name") : tab == 0 ? rowName(otherUid(d, me), nameOf(d, otherUid(d, me)))
           : rowName(me.equals(d.getString("caller")) ? d.getString("callee") : d.getString("caller"), String.valueOf(d.getString("callerName")));
-      if (n != null && n.toLowerCase(Locale.ROOT).contains(query)) shown.add(d);
+      String em = tab == 1 ? d.getString("email") : null;
+      if ((n != null && n.toLowerCase(Locale.ROOT).contains(query))
+          || (em != null && em.toLowerCase(Locale.ROOT).contains(query))) shown.add(d);
     }
     rows.notifyDataSetChanged();
     int n = rows.getCount();
@@ -440,13 +442,13 @@ public class MainActivity extends Activity {
   // ---------- v1.5: delete rows from my lists ----------
   private boolean isHidden(DocumentSnapshot d, String me) {
     if (tab == 0) return ChatStore.hiddenAt(this, me, otherUid(d, me)) > 0;
-    if (tab == 1) return ChatStore.hiddenAt(this, me, d.getId()) > 0;
+    if (tab == 1) return false; // v1.7: लोग टैब में हर यूज़र हमेशा दिखेगा — हटाने से सिर्फ़ चैट हिस्ट्री मिटती है
     return ChatStore.callHidden(this, me, d.getId(), num(d, "created"));
   }
 
   private void confirmRemove(String other, String name) {
     new AlertDialog.Builder(this).setTitle("🗑 हटाएँ — " + name)
-        .setMessage("क्या आप यह चैट और हिस्ट्री हटाना चाहते हैं?\n\n" + name + " आपकी लिस्ट से हट जाएँगे और आपके भेजे मैसेज सर्वर से भी मिटा दिए जाएँगे। अगर वे आपको नया मैसेज भेजेंगे या आप उन्हें ➕ दोस्त जोड़ें से फिर जोड़ेंगे, तो वे वापस दिखेंगे।")
+        .setMessage("क्या आप यह चैट और हिस्ट्री हटाना चाहते हैं?\n\n" + name + " की चैट हिस्ट्री आपकी चैट लिस्ट से हट जाएगी और आपके भेजे मैसेज सर्वर से भी मिट जाएँगे। " + name + " 👥 लोग टैब में और नाम से खोजने पर हमेशा मिलेंगे — वहाँ से फिर चैट, कॉल या वीडियो कॉल कर सकते हैं।")
         .setPositiveButton("हटाएँ", (x, w) -> {
           String me = auth.getCurrentUser() != null ? auth.getCurrentUser().getUid() : null;
           if (me == null || other == null) return;

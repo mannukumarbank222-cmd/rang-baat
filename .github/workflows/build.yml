@@ -52,7 +52,7 @@ jobs:
           rm -f "$RUNNER_TEMP/rangbaat.p12"
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: rangbaat-v1.6-build-${{ github.run_number }}
-          name: Rang Baat v1.6 (build ${{ github.run_number }})
-          body: "Rang Baat v1.6 — 📲 अब दोस्त की कॉल पर घंटी तब भी बजेगी जब ऐप पूरी तरह बंद हो (Firebase पुश, WhatsApp की तरह)। दोनों फ़ोन में v1.6 डालें और एक बार लॉगिन करें। v1.5 की सारी सुविधाएँ शामिल।"
+          tag_name: rangbaat-v1.7-build-${{ github.run_number }}
+          name: Rang Baat v1.7 (build ${{ github.run_number }})
+          body: "Rang Baat v1.7 — 👥 लोग टैब में अब हर यूज़र हमेशा दिखेगा; नाम से खोजने पर वह मिलेगा, भले आपने उसकी चैट हिस्ट्री हटा दी हो। 🗑 हटाने से सिर्फ़ चैट हिस्ट्री मिटती है। v1.6 की सारी सुविधाएँ (ऐप बंद होने पर भी घंटी) शामिल।"
           files: RangBaat.apk
