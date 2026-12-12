@@ -103,13 +103,20 @@ public class MainActivity extends Activity {
       GoogleSignInAccount acc = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
       AuthCredential cred = GoogleAuthProvider.getCredential(acc.getIdToken(), null);
       auth.signInWithCredential(cred).addOnCompleteListener(this, t -> {
-        if (t.isSuccessful()) { saveProfile(); showHome(); }
+        if (t.isSuccessful()) {
+          saveProfile(); showHome();
+          // v1.5: spoken Hindi welcome on every fresh Google sign-in (also when switching Gmail)
+          if (Welcome.voiceOn(this)) welcome().show(auth.getCurrentUser(), true);
+        }
         else toast("लॉगिन नहीं हुआ: " + (t.getException() != null ? t.getException().getMessage() : ""));
       });
     } catch (ApiException e) {
       toast("Google लॉगिन रद्द या फेल (कोड " + e.getStatusCode() + ")");
     }
   }
+
+  private Welcome welcome;
+  private Welcome welcome() { if (welcome == null) welcome = new Welcome(this); return welcome; }
 
   private void saveProfile() {
     FirebaseUser u = auth.getCurrentUser();
@@ -204,6 +211,11 @@ public class MainActivity extends Activity {
     LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44));
     slp.setMargins(Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 12), Ui.dp(this, 6));
     col.addView(search, slp);
+    clearAllLine = Ui.text(this, "", 13, Ui.DANGER);
+    clearAllLine.setGravity(Gravity.END);
+    clearAllLine.setPadding(Ui.dp(this, 16), Ui.dp(this, 2), Ui.dp(this, 18), Ui.dp(this, 4));
+    clearAllLine.setOnClickListener(v -> { if (tab == 2) confirmClearCalls(); else confirmClearAllChats(); });
+    col.addView(clearAllLine);
 
     FrameLayout listWrap = new FrameLayout(this);
     list = new ListView(this);
@@ -221,7 +233,8 @@ public class MainActivity extends Activity {
     col.addView(listWrap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
     root.addView(col);
 
-    Button fab = Ui.button(this, "➕  दोस्त जोड़ें", Ui.PINK);
+    Button fab = Ui.button(this, "➕  दोस्त जोड़ें", Ui.PURPLE);
+    fab.setElevation(Ui.dp(this, 6));
     FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 52), Gravity.BOTTOM | Gravity.END);
     fp.setMargins(0, 0, Ui.dp(this, 20), Ui.dp(this, 28));
     fab.setOnClickListener(v -> newChatDialog());
@@ -281,12 +294,19 @@ public class MainActivity extends Activity {
     refresh();
   }
 
+  private TextView clearAllLine;
+
   private void refresh() {
     if (rows == null) return;
     shown.clear();
+    if (clearAllLine != null) {
+      clearAllLine.setText(tab == 2 ? "🗑 कॉल हिस्ट्री सब हटाएँ" : tab == 0 ? "🗑 सारी चैट हिस्ट्री हटाएँ" : "");
+      clearAllLine.setVisibility(tab == 1 ? View.GONE : View.VISIBLE);
+    }
     List<DocumentSnapshot> src = tab == 0 ? chats : tab == 1 ? people : calls;
     String me = auth.getCurrentUser() != null ? auth.getCurrentUser().getUid() : "";
     for (DocumentSnapshot d : src) {
+      if (isHidden(d, me)) continue;
       if (query.isEmpty()) { shown.add(d); continue; }
       String n = tab == 1 ? d.getString("name") : tab == 0 ? rowName(otherUid(d, me), nameOf(d, otherUid(d, me)))
           : rowName(me.equals(d.getString("caller")) ? d.getString("callee") : d.getString("caller"), String.valueOf(d.getString("callerName")));
@@ -309,6 +329,11 @@ public class MainActivity extends Activity {
           if (qs == null) return;
           chats.clear();
           chats.addAll(qs.getDocuments());
+          for (DocumentSnapshot c : chats) {
+            String o = otherUid(c, uid);
+            long h = ChatStore.hiddenAt(this, uid, o);
+            if (h > 0 && ts(c) > h && o.equals(c.getString("lastFrom"))) ChatStore.unhidePerson(this, uid, o);
+          }
           Collections.sort(chats, (a, b) -> Long.compare(ts(b), ts(a)));
           refresh();
         });
@@ -354,6 +379,7 @@ public class MainActivity extends Activity {
 
   void openChatWith(String uid, String name) {
     FirebaseUser me = auth.getCurrentUser();
+    ChatStore.unhidePerson(this, me.getUid(), uid);
     String id = Ui.chatId(me.getUid(), uid);
     Map<String, Object> names = new HashMap<>();
     names.put(me.getUid(), me.getDisplayName() != null ? me.getDisplayName() : "दोस्त");
@@ -405,6 +431,81 @@ public class MainActivity extends Activity {
     return me;
   }
 
+  // ---------- v1.5: delete rows from my lists ----------
+  private boolean isHidden(DocumentSnapshot d, String me) {
+    if (tab == 0) return ChatStore.hiddenAt(this, me, otherUid(d, me)) > 0;
+    if (tab == 1) return ChatStore.hiddenAt(this, me, d.getId()) > 0;
+    return ChatStore.callHidden(this, me, d.getId(), num(d, "created"));
+  }
+
+  private void confirmRemove(String other, String name) {
+    new AlertDialog.Builder(this).setTitle("🗑 हटाएँ — " + name)
+        .setMessage("क्या आप यह चैट और हिस्ट्री हटाना चाहते हैं?\n\n" + name + " आपकी लिस्ट से हट जाएँगे और आपके भेजे मैसेज सर्वर से भी मिटा दिए जाएँगे। अगर वे आपको नया मैसेज भेजेंगे या आप उन्हें ➕ दोस्त जोड़ें से फिर जोड़ेंगे, तो वे वापस दिखेंगे।")
+        .setPositiveButton("हटाएँ", (x, w) -> {
+          String me = auth.getCurrentUser() != null ? auth.getCurrentUser().getUid() : null;
+          if (me == null || other == null) return;
+          ChatStore.removeChat(this, me, other);
+          refresh();
+          toast("🗑 " + name + " की चैट और हिस्ट्री हटा दी गई");
+        })
+        .setNegativeButton("रद्द", null).show();
+  }
+
+  private void confirmClearAllChats() {
+    new AlertDialog.Builder(this).setTitle("🗑 सारी चैट हिस्ट्री हटाएँ")
+        .setMessage("क्या आप सारी चैट और हिस्ट्री हटाना चाहते हैं?\n\nसभी बातचीत आपकी लिस्ट से हट जाएँगी और आपके भेजे सारे मैसेज सर्वर से भी मिटा दिए जाएँगे। यह वापस नहीं आएगी।")
+        .setPositiveButton("सब हटाएँ", (x, w) -> {
+          String me = auth.getCurrentUser() != null ? auth.getCurrentUser().getUid() : null;
+          if (me == null) return;
+          for (DocumentSnapshot c : new ArrayList<>(chats)) ChatStore.removeChat(this, me, otherUid(c, me));
+          refresh();
+          toast("🗑 सारी चैट हिस्ट्री हटा दी गई");
+        })
+        .setNegativeButton("रद्द", null).show();
+  }
+
+  private void confirmRemoveCall(DocumentSnapshot c) {
+    new AlertDialog.Builder(this).setMessage("यह कॉल हिस्ट्री से हटाएँ?")
+        .setPositiveButton("हटाएँ", (x, w) -> {
+          if (auth.getCurrentUser() == null) return;
+          ChatStore.hideCall(this, auth.getCurrentUser().getUid(), c.getId());
+          refresh();
+          toast("🗑 कॉल हिस्ट्री से हटा दी गई");
+        })
+        .setNegativeButton("रद्द", null).show();
+  }
+
+  private void confirmClearCalls() {
+    new AlertDialog.Builder(this).setTitle("🗑 कॉल हिस्ट्री सब हटाएँ")
+        .setMessage("क्या आप ऐप की पूरी कॉल हिस्ट्री हटाना चाहते हैं? (सिर्फ़ आपकी लिस्ट से हटेगी)")
+        .setPositiveButton("सब हटाएँ", (x, w) -> {
+          if (auth.getCurrentUser() == null) return;
+          List<String> ids = new ArrayList<>();
+          for (DocumentSnapshot c : calls) ids.add(c.getId());
+          ChatStore.hideAllCalls(this, auth.getCurrentUser().getUid(), ids);
+          refresh();
+          toast("🗑 कॉल हिस्ट्री हटा दी गई");
+        })
+        .setNegativeButton("रद्द", null).show();
+  }
+
+  private void settingsDialog() {
+    LinearLayout w = new LinearLayout(this);
+    w.setOrientation(LinearLayout.VERTICAL);
+    int p = Ui.dp(this, 22);
+    w.setPadding(p, Ui.dp(this, 12), p, 0);
+    android.widget.Switch sw = new android.widget.Switch(this);
+    sw.setText("🔊 लॉगिन पर स्वागत आवाज़");
+    sw.setTextSize(16);
+    sw.setChecked(Welcome.voiceOn(this));
+    Ui.tintSwitch(sw);
+    sw.setOnCheckedChangeListener((b, on) -> Welcome.setVoiceOn(this, on));
+    w.addView(sw, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 52)));
+    TextView info = Ui.text(this, "चालू होने पर, Google से लॉगिन करते ही ऐप हिंदी में आपका नाम लेकर स्वागत करेगा और ऐप के फ़ीचर बताएगा।", 13, Color.GRAY);
+    w.addView(info);
+    new AlertDialog.Builder(this).setTitle("⚙️ सेटिंग्स").setView(w).setPositiveButton("ठीक है", null).show();
+  }
+
   private void newChatDialog() {
     final EditText in = new EditText(this);
     in.setHint("दोस्त का Gmail (जैसे ram@gmail.com)");
@@ -435,8 +536,12 @@ public class MainActivity extends Activity {
   }
 
   private void showMenu() {
-    String[] items = {"✏️ अपना नाम बदलें", "📤 ऐप दोस्तों को भेजें", "ℹ️ ऐप के बारे में", "🚪 लॉग आउट"};
+    String[] items = {"✏️ अपना नाम बदलें", "📤 ऐप दोस्तों को भेजें", "ℹ️ ऐप के बारे में", "🚪 लॉग आउट",
+        "🗑 सारी चैट हिस्ट्री हटाएँ", "🔊 स्वागत संदेश सुनें", "⚙️ सेटिंग्स"};
     new AlertDialog.Builder(this).setItems(items, (d, w) -> {
+      if (w == 4) { confirmClearAllChats(); return; }
+      if (w == 5) { welcome().show(auth.getCurrentUser(), true); return; }
+      if (w == 6) { settingsDialog(); return; }
       if (w == 0) renameDialog();
       else if (w == 1) {
         Intent s = new Intent(Intent.ACTION_SEND);
@@ -447,13 +552,14 @@ public class MainActivity extends Activity {
         String v = "";
         try { v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
         new AlertDialog.Builder(this).setTitle("Rang Baat " + v)
-            .setMessage("PlayRang Technologies का मुफ़्त ऐप।\n\n💬 मैसेज और 🖼 फोटो\n📞 ऑडियो कॉल\n📹 वीडियो कॉल\n☎️ फ़ोन डायलर (SIM कॉल)\n🛡 स्पैम/अनजान कॉल से सुरक्षा\n\nदूसरों को सिर्फ़ आपका नाम दिखता है, Gmail नहीं।")
+            .setMessage("PlayRang Technologies का मुफ़्त ऐप।\n\n💬 मैसेज और 🖼 फोटो\n📞 ऑडियो कॉल\n📹 वीडियो कॉल\n☎️ फ़ोन डायलर (SIM कॉल)\n🛡 स्पैम/अनजान कॉल से सुरक्षा\n🗑 चैट, लोग और कॉल हिस्ट्री हटाएँ\n🔊 हिंदी में स्वागत आवाज़\n\nदूसरों को सिर्फ़ आपका नाम दिखता है, Gmail नहीं।")
             .setPositiveButton("ठीक है", null).show();
       } else {
         stopService(new Intent(this, CallWatchService.class));
         auth.signOut();
         gsc.signOut();
         removeRegs();
+        if (welcome != null) welcome.stop();
         nav = null;
         showLogin();
       }
@@ -517,6 +623,7 @@ public class MainActivity extends Activity {
 
   @Override protected void onDestroy() {
     removeRegs();
+    if (welcome != null) welcome.shutdown();
     super.onDestroy();
   }
 
@@ -573,6 +680,9 @@ public class MainActivity extends Activity {
         rowClick = v -> startCall(u0, n0, au);
       }
       final String fUid = uid, fName = name;
+      final DocumentSnapshot fDoc = shown.get(i);
+      final int fTab = tab;
+      final Runnable del = () -> { if (fTab == 2) confirmRemoveCall(fDoc); else confirmRemove(fUid, fName); };
 
       LinearLayout row = new LinearLayout(MainActivity.this);
       row.setOrientation(LinearLayout.HORIZONTAL);
@@ -581,6 +691,11 @@ public class MainActivity extends Activity {
       row.setPadding(p, p, p, p);
       row.setMinimumHeight(Ui.dp(MainActivity.this, 72));
       row.setOnClickListener(rowClick);
+      row.setOnLongClickListener(v -> {
+        new AlertDialog.Builder(MainActivity.this).setTitle(fName)
+            .setItems(new String[]{fTab == 2 ? "🗑 कॉल हिस्ट्री से हटाएँ" : "🗑 चैट और हिस्ट्री हटाएँ"}, (dd, ww) -> del.run()).show();
+        return true;
+      });
       TextView av = Ui.text(MainActivity.this, name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(), 20, Color.WHITE);
       av.setGravity(Gravity.CENTER);
       av.setBackground(Ui.round(MainActivity.this, Ui.PURPLE, 24));
@@ -596,7 +711,7 @@ public class MainActivity extends Activity {
       t.addView(n); t.addView(l);
       if (!right.isEmpty()) t.addView(Ui.text(MainActivity.this, right, 11, Color.GRAY));
       row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-      int b = Ui.dp(MainActivity.this, 42);
+      int b = Ui.dp(MainActivity.this, 38);
       LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(b, b);
       bp.setMargins(Ui.dp(MainActivity.this, 6), 0, 0, 0);
       if (fUid != null) {
@@ -604,6 +719,15 @@ public class MainActivity extends Activity {
         row.addView(iconBtn("📞", Color.parseColor("#1565C0"), v -> startCall(fUid, fName, true)), new LinearLayout.LayoutParams(bp));
         row.addView(iconBtn("📹", Ui.GREEN, v -> startCall(fUid, fName, false)), new LinearLayout.LayoutParams(bp));
       }
+      // v1.5: visible delete button on every row
+      TextView delBtn = Ui.text(MainActivity.this, "🗑", 17, Ui.DANGER);
+      delBtn.setGravity(Gravity.CENTER);
+      delBtn.setBackground(Ui.card(MainActivity.this, Ui.DANGER_BG, Color.parseColor("#FECACA")));
+      delBtn.setContentDescription("हटाएँ");
+      delBtn.setOnClickListener(v -> del.run());
+      LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(Ui.dp(MainActivity.this, 34), b);
+      dlp.setMargins(Ui.dp(MainActivity.this, 6), 0, 0, 0);
+      row.addView(delBtn, dlp);
       return row;
     }
   }
