@@ -87,12 +87,18 @@ public class MainActivity extends Activity {
     g.setOnClickListener(v -> startActivityForResult(gsc.getSignInIntent(), RC_SIGN_IN));
     l.addView(logo); l.addView(title); l.addView(sub);
     l.addView(g, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 52)));
+    Button ph = Ui.button(this, "📞 फ़ोन और 🛡 कॉल सुरक्षा (बिना लॉगिन)", Ui.GREEN);
+    ph.setTextSize(14);
+    ph.setOnClickListener(v -> startActivity(new Intent(this, DialerActivity.class)));
+    LinearLayout.LayoutParams phl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 52));
+    phl.setMargins(0, Ui.dp(this, 14), 0, 0);
+    l.addView(ph, phl);
     setContentView(l);
   }
 
   @Override protected void onActivityResult(int req, int res, Intent data) {
     super.onActivityResult(req, res, data);
-    if (req != RC_SIGN_IN) return;
+    if (req != RC_SIGN_IN) { refreshSection(); return; }
     try {
       GoogleSignInAccount acc = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
       AuthCredential cred = GoogleAuthProvider.getCredential(acc.getIdToken(), null);
@@ -146,10 +152,12 @@ public class MainActivity extends Activity {
   private void showHome() {
     FirebaseUser me = auth.getCurrentUser();
     saveProfile();
+    LinearLayout outer = new LinearLayout(this);
+    outer.setOrientation(LinearLayout.VERTICAL);
+    outer.setFitsSystemWindows(true);
     FrameLayout root = new FrameLayout(this);
     LinearLayout col = new LinearLayout(this);
     col.setOrientation(LinearLayout.VERTICAL);
-    col.setFitsSystemWindows(true);
 
     LinearLayout bar = new LinearLayout(this);
     bar.setBackgroundColor(Ui.PURPLE);
@@ -160,7 +168,7 @@ public class MainActivity extends Activity {
     menu.setPadding(Ui.dp(this, 18), Ui.dp(this, 8), Ui.dp(this, 18), Ui.dp(this, 8));
     menu.setOnClickListener(v -> showMenu());
     bar.addView(menu);
-    col.addView(bar);
+    outer.addView(bar);
 
     LinearLayout tabBar = new LinearLayout(this);
     tabBar.setBackgroundColor(Ui.PURPLE);
@@ -217,11 +225,48 @@ public class MainActivity extends Activity {
     fp.setMargins(0, 0, Ui.dp(this, 20), Ui.dp(this, 28));
     fab.setOnClickListener(v -> newChatDialog());
     root.addView(fab, fp);
-    setContentView(root);
+    body = new FrameLayout(this);
+    chatSection = root;
+    body.addView(root);
+    phoneView = null;
+    protectView = null;
+    outer.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+    nav = Ui.bottomNav(this, outer, new String[]{"💬 चैट", "📞 फ़ोन", "🛡 सुरक्षा"}, this::showSection);
+    setContentView(outer);
+    showSection(0);
 
     listenAll(me.getUid());
     selectTab(0);
     askPermissions();
+  }
+
+  // ---------- sections: Chat | Phone | Protection ----------
+  private FrameLayout body;
+  private View chatSection;
+  private PhoneView phoneView;
+  private ProtectView protectView;
+  private TextView[] nav;
+  private int section;
+
+  private void showSection(int k) {
+    section = k;
+    if (k == 1 && phoneView == null) { phoneView = new PhoneView(this); body.addView(phoneView); }
+    if (k == 2 && protectView == null) { protectView = new ProtectView(this); body.addView(protectView); }
+    chatSection.setVisibility(k == 0 ? View.VISIBLE : View.GONE);
+    if (phoneView != null) phoneView.setVisibility(k == 1 ? View.VISIBLE : View.GONE);
+    if (protectView != null) protectView.setVisibility(k == 2 ? View.VISIBLE : View.GONE);
+    Ui.markNav(nav, k);
+    refreshSection();
+  }
+
+  private void refreshSection() {
+    if (section == 1 && phoneView != null) phoneView.onShown();
+    if (section == 2 && protectView != null) protectView.onShown();
+  }
+
+  @Override protected void onResume() {
+    super.onResume();
+    if (nav != null && auth.getCurrentUser() != null) refreshSection();
   }
 
   private void selectTab(int k) {
@@ -399,13 +444,14 @@ public class MainActivity extends Activity {
         String v = "";
         try { v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
         new AlertDialog.Builder(this).setTitle("Rang Baat " + v)
-            .setMessage("PlayRang Technologies का मुफ़्त ऐप।\n\n💬 मैसेज और 🖼 फोटो\n📞 ऑडियो कॉल\n📹 वीडियो कॉल\n\nदूसरों को सिर्फ़ आपका नाम दिखता है, Gmail नहीं।")
+            .setMessage("PlayRang Technologies का मुफ़्त ऐप।\n\n💬 मैसेज और 🖼 फोटो\n📞 ऑडियो कॉल\n📹 वीडियो कॉल\n☎️ फ़ोन डायलर (SIM कॉल)\n🛡 स्पैम/अनजान कॉल से सुरक्षा\n\nदूसरों को सिर्फ़ आपका नाम दिखता है, Gmail नहीं।")
             .setPositiveButton("ठीक है", null).show();
       } else {
         stopService(new Intent(this, CallWatchService.class));
         auth.signOut();
         gsc.signOut();
         removeRegs();
+        nav = null;
         showLogin();
       }
     }).show();
@@ -445,6 +491,11 @@ public class MainActivity extends Activity {
 
   @Override public void onRequestPermissionsResult(int req, String[] p, int[] r) {
     super.onRequestPermissionsResult(req, p, r);
+    if (req == Phone.RC_PHONE_PERMS) {
+      if (phoneView != null) phoneView.load();
+      if (protectView != null) protectView.onShown();
+      return;
+    }
     startWatch();
   }
 

@@ -13,6 +13,9 @@ public class App extends Application {
   static final String CH_CALL = "calls";
   static final String CH_WATCH = "watch";
   static final String CH_MSG = "messages";
+  static final String CH_PHONE = "phone_in";
+  static final String CH_ONGOING = "phone_ongoing";
+  static final String CH_BLOCKED = "blocked";
 
   @Override public void onCreate() {
     super.onCreate();
@@ -37,6 +40,15 @@ public class App extends Application {
       NotificationChannel w = new NotificationChannel(CH_WATCH, "कॉल के लिए तैयार", NotificationManager.IMPORTANCE_MIN);
       w.setShowBadge(false);
       nm.createNotificationChannel(w);
+      // Phone-call ringing is played by Android itself, so this channel stays silent.
+      NotificationChannel pin = new NotificationChannel(CH_PHONE, "फ़ोन कॉल (आने वाली)", NotificationManager.IMPORTANCE_HIGH);
+      pin.setSound(null, null);
+      pin.enableVibration(false);
+      nm.createNotificationChannel(pin);
+      NotificationChannel on = new NotificationChannel(CH_ONGOING, "चल रही फ़ोन कॉल", NotificationManager.IMPORTANCE_LOW);
+      nm.createNotificationChannel(on);
+      NotificationChannel bl = new NotificationChannel(CH_BLOCKED, "रोकी गई कॉल (स्पैम)", NotificationManager.IMPORTANCE_LOW);
+      nm.createNotificationChannel(bl);
     }
   }
 }

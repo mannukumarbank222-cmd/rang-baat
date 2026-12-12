@@ -11,8 +11,15 @@
   <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
+  <!-- v1.3: phone dialer + call protection -->
+  <uses-permission android:name="android.permission.CALL_PHONE"/>
+  <uses-permission android:name="android.permission.READ_CONTACTS"/>
+  <uses-permission android:name="android.permission.READ_CALL_LOG"/>
+  <uses-permission android:name="android.permission.READ_PHONE_STATE"/>
+  <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS"/>
   <uses-feature android:name="android.hardware.camera" android:required="false"/>
   <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+  <uses-feature android:name="android.hardware.telephony" android:required="false"/>
   <application android:name=".App" android:label="@string/app_name" android:icon="@mipmap/ic_launcher"
       android:roundIcon="@mipmap/ic_launcher_round" android:theme="@style/AppTheme" android:allowBackup="false"
       android:supportsRtl="true">
@@ -26,5 +33,43 @@
     <activity android:name=".IncomingCallActivity" android:exported="false" android:theme="@style/CallTheme"
         android:showWhenLocked="true" android:turnScreenOn="true" android:launchMode="singleTop"/>
     <service android:name=".CallWatchService" android:exported="false" android:foregroundServiceType="dataSync"/>
+
+    <!-- Phone dialer (works without login). DIAL filters are required to become the default phone app. -->
+    <activity android:name=".DialerActivity" android:exported="true" android:launchMode="singleTask"
+        android:windowSoftInputMode="adjustResize" android:label="Rang Baat फ़ोन">
+      <intent-filter>
+        <action android:name="android.intent.action.DIAL"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.DIAL"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <data android:scheme="tel"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <action android:name="android.intent.action.DIAL"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="tel"/>
+      </intent-filter>
+    </activity>
+    <activity android:name=".InCallActivity" android:exported="false" android:theme="@style/CallTheme"
+        android:showWhenLocked="true" android:turnScreenOn="true" android:launchMode="singleTask"
+        android:excludeFromRecents="true" android:taskAffinity="com.playrang.rangbaat.incall"
+        android:screenOrientation="portrait"/>
+    <!-- Our own call screen for SIM calls when Rang Baat is the default phone app -->
+    <service android:name=".PhoneCallService" android:exported="true"
+        android:permission="android.permission.BIND_INCALL_SERVICE">
+      <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true"/>
+      <meta-data android:name="android.telecom.IN_CALL_SERVICE_RINGING" android:value="false"/>
+      <intent-filter><action android:name="android.telecom.InCallService"/></intent-filter>
+    </service>
+    <!-- Silent spam / unknown-call blocking (Caller ID & spam app role) -->
+    <service android:name=".ScreeningService" android:exported="true"
+        android:permission="android.permission.BIND_SCREENING_SERVICE">
+      <intent-filter><action android:name="android.telecom.CallScreeningService"/></intent-filter>
+    </service>
+    <receiver android:name=".CallActionReceiver" android:exported="false"/>
   </application>
 </manifest>

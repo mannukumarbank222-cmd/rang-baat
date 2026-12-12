@@ -54,6 +54,35 @@ final class Ui {
     return t;
   }
 
+  interface OnPick { void pick(int k); }
+
+  /** Bottom navigation bar (Chat | Phone | Protection), added to the end of {@code parent}. */
+  static TextView[] bottomNav(Context c, android.widget.LinearLayout parent, String[] names, OnPick l) {
+    android.widget.LinearLayout bar = new android.widget.LinearLayout(c);
+    bar.setBackgroundColor(Color.WHITE);
+    bar.setElevation(dp(c, 8));
+    TextView[] out = new TextView[names.length];
+    for (int i = 0; i < names.length; i++) {
+      final int k = i;
+      TextView t = text(c, names[i], 15, PURPLE);
+      t.setGravity(Gravity.CENTER);
+      t.setMinHeight(dp(c, 56));
+      t.setOnClickListener(v -> l.pick(k));
+      out[i] = t;
+      bar.addView(t, new android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+    }
+    parent.addView(bar, new android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+    return out;
+  }
+
+  static void markNav(TextView[] nav, int k) {
+    for (int i = 0; i < nav.length; i++) {
+      nav[i].setAlpha(i == k ? 1f : 0.55f);
+      nav[i].setBackgroundColor(i == k ? Color.parseColor("#EDE7F6") : Color.WHITE);
+      nav[i].setTypeface(null, i == k ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+    }
+  }
+
   /** Same chat id for both people, sorted uids joined by "_". */
   static String chatId(String a, String b) {
     return a.compareTo(b) < 0 ? a + "_" + b : b + "_" + a;
