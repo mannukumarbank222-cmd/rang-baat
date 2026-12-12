@@ -41,6 +41,8 @@ public class PhoneCallService extends InCallService {
 
   @Override public void onCallAdded(Call call) {
     super.onCallAdded(call);
+    // v1.4: outgoing calls (from our dialer or any other app) to foreign / >10-digit numbers are cut before they connect
+    if (blockOutgoing(call)) return;
     synchronized (calls) { calls.add(call); }
     call.registerCallback(cb);
     // outgoing → open the call screen; incoming → full-screen notification (or the screen itself if notifications are off)
@@ -48,6 +50,32 @@ public class PhoneCallService extends InCallService {
     try { notesOff = !nm().areNotificationsEnabled(); } catch (Exception ignored) { }
     if (state(call) != Call.STATE_RINGING || notesOff) openUi(this);
     changed();
+  }
+
+  private boolean blockOutgoing(Call call) {
+    try {
+      int s = state(call);
+      boolean outgoing = Build.VERSION.SDK_INT >= 29 && call.getDetails() != null
+          ? call.getDetails().getCallDirection() == Call.Details.DIRECTION_OUTGOING
+          : (s == Call.STATE_CONNECTING || s == Call.STATE_DIALING || s == Call.STATE_SELECT_PHONE_ACCOUNT
+             || (Build.VERSION.SDK_INT >= 26 && s == Call.STATE_PULLING_CALL));
+      if (!outgoing) return false;
+      Uri h = call.getDetails() != null ? call.getDetails().getHandle() : null;
+      String n = h != null ? h.getSchemeSpecificPart() : null;
+      if (n == null || !Spam.outgoingBlocked(this, n)) return false;
+      call.disconnect();
+      android.widget.Toast.makeText(this, Spam.OUT_MSG, android.widget.Toast.LENGTH_LONG).show();
+      try {
+        Notification.Builder b = builder(App.CH_BLOCKED)
+            .setSmallIcon(android.R.drawable.ic_menu_close_clear_cancel)
+            .setContentTitle("🚫 कॉल नहीं लगी: " + n)
+            .setContentText(Spam.OUT_MSG)
+            .setStyle(new Notification.BigTextStyle().bigText(Spam.OUT_MSG))
+            .setAutoCancel(true);
+        nm().notify(6000 + (int) (System.currentTimeMillis() % 1000), b.build());
+      } catch (Exception ignored) { }
+      return true;
+    } catch (Exception e) { return false; }
   }
 
   @Override public void onCallRemoved(Call call) {

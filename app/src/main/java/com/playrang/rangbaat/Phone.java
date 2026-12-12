@@ -103,6 +103,7 @@ final class Phone {
   static void call(final Activity a, String number) {
     final String n = number == null ? "" : number.trim();
     if (n.isEmpty()) { Toast.makeText(a, "पहले नंबर लिखें", Toast.LENGTH_SHORT).show(); return; }
+    if (Spam.outgoingBlocked(a, n)) { showOutBlocked(a, n); return; }
     if (!has(a, Manifest.permission.CALL_PHONE)) {
       Toast.makeText(a, "कॉल करने के लिए 'फ़ोन' अनुमति दें", Toast.LENGTH_LONG).show();
       askPhonePerms(a); return;
@@ -140,6 +141,14 @@ final class Phone {
     } catch (Exception e) {
       Toast.makeText(a, "कॉल नहीं लगी: " + e.getMessage(), Toast.LENGTH_LONG).show();
     }
+  }
+
+  /** v1.4: foreign / longer-than-10-digit numbers can't be called. */
+  static void showOutBlocked(Activity a, String n) {
+    try {
+      new AlertDialog.Builder(a).setTitle("🚫 कॉल नहीं लगेगी: " + n).setMessage(Spam.OUT_MSG)
+          .setPositiveButton("ठीक है", null).show();
+    } catch (Exception e) { Toast.makeText(a, Spam.OUT_MSG, Toast.LENGTH_LONG).show(); }
   }
 
   static void sms(Activity a, String n) {

@@ -160,6 +160,7 @@ public class MainActivity extends Activity {
     col.setOrientation(LinearLayout.VERTICAL);
 
     LinearLayout bar = new LinearLayout(this);
+    topBar = bar;
     bar.setBackgroundColor(Ui.PURPLE);
     bar.setGravity(Gravity.CENTER_VERTICAL);
     TextView h = Ui.header(this, "Rang Baat");
@@ -231,7 +232,7 @@ public class MainActivity extends Activity {
     phoneView = null;
     protectView = null;
     outer.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-    nav = Ui.bottomNav(this, outer, new String[]{"💬 चैट", "📞 फ़ोन", "🛡 सुरक्षा"}, this::showSection);
+    nav = Ui.bottomNav(this, outer, new String[]{"💬 चैट", "📞 फ़ोन", "🛡️ सुरक्षा"}, this::showSection);
     setContentView(outer);
     showSection(0);
 
@@ -245,6 +246,7 @@ public class MainActivity extends Activity {
   private View chatSection;
   private PhoneView phoneView;
   private ProtectView protectView;
+  private View topBar;     // hidden on the protection section, which has its own app bar (v1.4)
   private TextView[] nav;
   private int section;
 
@@ -255,6 +257,7 @@ public class MainActivity extends Activity {
     chatSection.setVisibility(k == 0 ? View.VISIBLE : View.GONE);
     if (phoneView != null) phoneView.setVisibility(k == 1 ? View.VISIBLE : View.GONE);
     if (protectView != null) protectView.setVisibility(k == 2 ? View.VISIBLE : View.GONE);
+    if (topBar != null) topBar.setVisibility(k == 2 ? View.GONE : View.VISIBLE);
     Ui.markNav(nav, k);
     refreshSection();
   }

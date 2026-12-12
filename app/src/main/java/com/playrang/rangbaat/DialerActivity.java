@@ -17,6 +17,7 @@ public class DialerActivity extends Activity {
   private PhoneView phone;
   private ProtectView protect;
   private TextView[] nav;
+  private TextView header;
   private int section;
 
   @Override protected void onCreate(Bundle b) {
@@ -24,14 +25,15 @@ public class DialerActivity extends Activity {
     LinearLayout col = new LinearLayout(this);
     col.setOrientation(LinearLayout.VERTICAL);
     col.setFitsSystemWindows(true);
-    col.addView(Ui.header(this, "Rang Baat · फ़ोन"));
+    header = Ui.header(this, "Rang Baat · फ़ोन");
+    col.addView(header);
     FrameLayout body = new FrameLayout(this);
     phone = new PhoneView(this);
     protect = new ProtectView(this);
     body.addView(phone);
     body.addView(protect);
     col.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-    nav = Ui.bottomNav(this, col, new String[]{"💬 चैट", "📞 फ़ोन", "🛡 सुरक्षा"}, k -> {
+    nav = Ui.bottomNav(this, col, new String[]{"💬 चैट", "📞 फ़ोन", "🛡️ सुरक्षा"}, k -> {
       if (k == 0) {
         startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         finish();
@@ -54,6 +56,7 @@ public class DialerActivity extends Activity {
     section = k;
     phone.setVisibility(k == 0 ? android.view.View.VISIBLE : android.view.View.GONE);
     protect.setVisibility(k == 1 ? android.view.View.VISIBLE : android.view.View.GONE);
+    header.setVisibility(k == 1 ? android.view.View.GONE : android.view.View.VISIBLE);   // protection has its own app bar
     Ui.markNav(nav, k + 1);
     if (k == 0) phone.onShown(); else protect.onShown();
   }

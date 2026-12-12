@@ -52,7 +52,7 @@ jobs:
           rm -f "$RUNNER_TEMP/rangbaat.p12"
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: rangbaat-v1.3-build-${{ github.run_number }}
-          name: Rang Baat v1.3 (build ${{ github.run_number }})
-          body: "Rang Baat v1.3 — 💬 चैट और 📹 वीडियो कॉल + ☎️ फ़ोन डायलर (कीपैड, हाल की कॉल, संपर्क) + 🛡 स्पैम/अनजान कॉल से सुरक्षा।"
+          tag_name: rangbaat-v1.4-build-${{ github.run_number }}
+          name: Rang Baat v1.4 (build ${{ github.run_number }})
+          body: "Rang Baat v1.4 — 🛡️ नई सुरक्षा स्क्रीन (नया डिज़ाइन, एक मास्टर स्विच, स्मार्ट स्कोर बैज, नंबर जाँच); 🚦 अनजान नंबर: दिन में सिर्फ़ 6 कॉल; 🌍 विदेशी / 10 अंक से लंबे नंबर: आने वाली कॉल रुकेगी और ऐसे नंबर पर कॉल भी नहीं लगेगी; 🏛️ सरकारी और टोल-फ़्री नंबर हमेशा चलेंगे; 📞 हाल की कॉल अब हर नंबर की एक लाइन (गिनती के साथ) + हिस्ट्री हटाएँ; 💬 चैट में मैसेज मिटाएँ और पूरी चैट हिस्ट्री हटाएँ।"
           files: RangBaat.apk

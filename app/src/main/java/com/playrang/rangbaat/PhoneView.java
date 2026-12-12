@@ -41,7 +41,7 @@ class PhoneView extends LinearLayout {
   private int sub = 0;
   private TextView[] subTabs;
   private View keypad, listPane;
-  private TextView display, banner, empty;
+  private TextView display, banner, empty, clearAll;
   private LinearLayout suggest;
   private EditText search;
   private ListView list;
@@ -49,7 +49,8 @@ class PhoneView extends LinearLayout {
   private String q = "";
 
   /** row = {number, name, type, date, duration, spamNote} */
-  private final List<String[]> recents = new ArrayList<>();
+  private final List<String[]> recents = new ArrayList<>();      // grouped: one row per number
+  private final List<String[]> recentsAll = new ArrayList<>();   // every call (for the per-number history)
   /** row = {number, name} */
   private final List<String[]> contacts = new ArrayList<>();
   private final List<String[]> shown = new ArrayList<>();
@@ -218,6 +219,11 @@ class PhoneView extends LinearLayout {
     LayoutParams slp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
     slp.setMargins(dp(12), dp(8), dp(12), dp(6));
     col.addView(search, slp);
+    clearAll = Ui.text(a, "🗑 पूरी हिस्ट्री हटाएँ", 13, Ui.DANGER);
+    clearAll.setGravity(Gravity.END);
+    clearAll.setPadding(dp(14), dp(2), dp(16), dp(6));
+    clearAll.setOnClickListener(v -> confirmClearAll());
+    col.addView(clearAll, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     FrameLayout wrap = new FrameLayout(a);
     list = new ListView(a);
     list.setDividerHeight(1);
@@ -239,6 +245,7 @@ class PhoneView extends LinearLayout {
       subTabs[i].setBackgroundColor(i == k ? Color.parseColor("#D1C4E9") : Color.TRANSPARENT);
     }
     keypad.setVisibility(k == 0 ? VISIBLE : GONE);
+    if (clearAll != null) clearAll.setVisibility(k == 1 ? VISIBLE : GONE);
     listPane.setVisibility(k == 0 ? GONE : VISIBLE);
     filter();
   }
@@ -256,8 +263,9 @@ class PhoneView extends LinearLayout {
     loaded = true;
     final Context ctx = a.getApplicationContext();
     new Thread(() -> {
-      final List<String[]> r = readRecents(ctx), c = readContacts(ctx);
+      final List<String[]> all = readRecents(ctx), r = group(ctx, all), c = readContacts(ctx);
       h.post(() -> {
+        recentsAll.clear(); recentsAll.addAll(all);
         recents.clear(); recents.addAll(r);
         contacts.clear(); contacts.addAll(c);
         filter();
@@ -266,30 +274,56 @@ class PhoneView extends LinearLayout {
     }).start();
   }
 
-  private static List<String[]> readRecents(Context c) {
+  /** Call log, newest first: {number, cachedName, type, date, duration, note, _id}. Entries hidden in the app are skipped. */
+  static List<String[]> readRecents(Context c) {
     List<String[]> out = new ArrayList<>();
     if (!Phone.has(c, Manifest.permission.READ_CALL_LOG)) return out;
     Cursor q = null;
+    android.content.SharedPreferences hp = hist(c);
+    long hideAll = hp.getLong("all", 0);
     try {
       q = c.getContentResolver().query(CallLog.Calls.CONTENT_URI,
-          new String[]{CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION},
+          new String[]{CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION, CallLog.Calls._ID},
           null, null, CallLog.Calls.DATE + " DESC");
-      while (q != null && q.moveToNext() && out.size() < 300) {
+      while (q != null && q.moveToNext() && out.size() < 5000) {
         String num = q.getString(0) == null ? "" : q.getString(0);
         String name = q.getString(1);
-        String note = "";
-        if ((name == null || name.isEmpty()) && !num.isEmpty()) {
-          Spam.Verdict v = Spam.check(c, num, false, false, false);
-          if (v.block) note = "⚠️ संदिग्ध";
-        }
-        out.add(new String[]{num, name == null ? "" : name, String.valueOf(q.getInt(2)), String.valueOf(q.getLong(3)), String.valueOf(q.getLong(4)), note});
+        long date = q.getLong(3);
+        if (date <= hideAll || date <= hp.getLong("n_" + key(num), 0)) continue;
+        out.add(new String[]{num, name == null ? "" : name, String.valueOf(q.getInt(2)), String.valueOf(date), String.valueOf(q.getLong(4)), "", String.valueOf(q.getLong(5))});
       }
     } catch (Exception ignored) {
     } finally { if (q != null) q.close(); }
     return out;
   }
 
-  private static List<String[]> readContacts(Context c) {
+  static String key(String num) { String k = Spam.norm(num); return k.isEmpty() ? "hidden" : k; }
+
+  static android.content.SharedPreferences hist(Context c) { return c.getSharedPreferences("callhist", Context.MODE_PRIVATE); }
+
+  /** One row per number (latest call first): the latest entry + {count} at index 7. */
+  static List<String[]> group(Context c, List<String[]> raw) {
+    java.util.LinkedHashMap<String, String[]> m = new java.util.LinkedHashMap<>();
+    java.util.Map<String, Integer> n = new java.util.HashMap<>();
+    for (String[] r : raw) {
+      String k = key(r[0]);
+      if (!m.containsKey(k)) m.put(k, r);
+      n.put(k, (n.containsKey(k) ? n.get(k) : 0) + 1);
+    }
+    List<String[]> out = new ArrayList<>();
+    for (java.util.Map.Entry<String, String[]> e : m.entrySet()) {
+      String[] r = e.getValue();
+      String note = "";
+      if (r[1].isEmpty() && !r[0].isEmpty() && out.size() < 400) {
+        Spam.Verdict v = Spam.check(c, r[0], false, false, false);
+        if (v.block) note = "⚠️ संदिग्ध";
+      }
+      out.add(new String[]{r[0], r[1], r[2], r[3], r[4], note, r[6], String.valueOf(n.get(e.getKey()))});
+    }
+    return out;
+  }
+
+  static List<String[]> readContacts(Context c) {
     List<String[]> out = new ArrayList<>();
     if (!Phone.has(c, Manifest.permission.READ_CONTACTS)) return out;
     Cursor q = null;
@@ -323,6 +357,89 @@ class PhoneView extends LinearLayout {
     if (!perm) empty.setText(sub == 1 ? "हाल की कॉल देखने के लिए 'कॉल लॉग' अनुमति दें।\n\nयहाँ दबाएँ" : "संपर्क देखने के लिए 'Contacts' अनुमति दें।\n\nयहाँ दबाएँ");
     else if (shown.isEmpty()) empty.setText(q.isEmpty() ? (sub == 1 ? "अभी कोई कॉल नहीं" : "कोई संपर्क नहीं") : "कुछ नहीं मिला");
     empty.setVisibility(!perm || shown.isEmpty() ? VISIBLE : GONE);
+  }
+
+  // ---------- call history: per-number view + delete ----------
+  private static String typeLabel(int type) {
+    return type == CallLog.Calls.INCOMING_TYPE ? "↙ आई" : type == CallLog.Calls.OUTGOING_TYPE ? "↗ की गई"
+        : type == CallLog.Calls.MISSED_TYPE ? "❗ मिस्ड" : type == CallLog.Calls.REJECTED_TYPE ? "✖ काटी गई"
+        : type == CallLog.Calls.BLOCKED_TYPE ? "🛡 रोकी गई" : "कॉल";
+  }
+
+  /** Every call with this number (newest first), plus actions. */
+  private void historyDialog(final String num, final String name) {
+    final String k = key(num);
+    SimpleDateFormat f = new SimpleDateFormat("d MMM yyyy, h:mm a", Locale.getDefault());
+    StringBuilder b = new StringBuilder();
+    int n = 0;
+    for (String[] r : recentsAll) {
+      if (!key(r[0]).equals(k)) continue;
+      n++;
+      if (n > 200) continue;
+      long dur = Long.parseLong(r[4]);
+      b.append(typeLabel(Integer.parseInt(r[2]))).append(" · ").append(f.format(new Date(Long.parseLong(r[3]))))
+          .append(dur > 0 ? " · " + (dur / 60) + "m " + (dur % 60) + "s" : "").append("\n");
+    }
+    if (n > 200) b.append("… और ").append(n - 200).append(" कॉल\n");
+    final int total = n;
+    AlertDialog.Builder d = new AlertDialog.Builder(a).setTitle(name + (num.isEmpty() || name.equals(num) ? "" : "\n" + num) + "  (" + n + " कॉल)")
+        .setMessage(b.toString().trim())
+        .setNeutralButton("🗑 हटाएँ", (x, w) -> confirmDeleteNumber(num, name, total));
+    if (!num.isEmpty()) {
+      d.setPositiveButton("📞 कॉल करें", (x, w) -> Phone.call(a, num));
+      d.setNegativeButton("और…", (x, w) -> numberMenu(num, name));
+    } else d.setNegativeButton("बंद करें", null);
+    d.show();
+  }
+
+  private void confirmDeleteNumber(final String num, String name, int times) {
+    new AlertDialog.Builder(a).setTitle("🗑 " + name)
+        .setMessage("इस नंबर की सारी कॉल हिस्ट्री (" + times + " कॉल) हटाएँ?")
+        .setPositiveButton("हटाएँ", (x, w) -> deleteHistory(num, false))
+        .setNegativeButton("रद्द", null).show();
+  }
+
+  private void confirmClearAll() {
+    new AlertDialog.Builder(a).setTitle("🗑 पूरी हिस्ट्री हटाएँ")
+        .setMessage("हाल की सभी कॉल की हिस्ट्री हटा दें? यह वापस नहीं आएगी।")
+        .setPositiveButton("सब हटाएँ", (x, w) -> deleteHistory(null, true))
+        .setNegativeButton("रद्द", null).show();
+  }
+
+  /**
+   * Deletes from the phone's call log when WRITE_CALL_LOG is granted; always also hides the entries in Rang Baat
+   * (so it works even without that permission). Newer calls from the same number show up again.
+   */
+  private void deleteHistory(final String num, final boolean all) {
+    final long now = System.currentTimeMillis();
+    final String k = all ? null : key(num);
+    final List<String> ids = new ArrayList<>();
+    for (String[] r : recentsAll) if (all || key(r[0]).equals(k)) ids.add(r[6]);
+    if (all) hist(a).edit().putLong("all", now).apply(); else hist(a).edit().putLong("n_" + k, now).apply();
+    final boolean canWrite = Phone.has(a, Manifest.permission.WRITE_CALL_LOG);
+    if (!canWrite && android.os.Build.VERSION.SDK_INT >= 23) {
+      a.requestPermissions(new String[]{Manifest.permission.WRITE_CALL_LOG}, Phone.RC_PHONE_PERMS);
+      Toast.makeText(a, "Rang Baat से हटा दिया। फ़ोन के कॉल लॉग से भी हटाने के लिए 'Call logs' (लिखने की) अनुमति दें और फिर से हटाएँ।", Toast.LENGTH_LONG).show();
+    }
+    final Context ctx = a.getApplicationContext();
+    new Thread(() -> {
+      int del = 0;
+      if (canWrite) {
+        try {
+          for (int i = 0; i < ids.size(); i += 200) {
+            List<String> part = ids.subList(i, Math.min(ids.size(), i + 200));
+            StringBuilder in = new StringBuilder();
+            for (String id : part) { if (in.length() > 0) in.append(','); in.append(Long.parseLong(id)); }
+            del += ctx.getContentResolver().delete(CallLog.Calls.CONTENT_URI, CallLog.Calls._ID + " IN (" + in + ")", null);
+          }
+        } catch (Exception ignored) { }
+      }
+      final int d = del;
+      h.post(() -> {
+        if (canWrite) Toast.makeText(a, "🗑 " + d + " कॉल हिस्ट्री से हटाई गईं", Toast.LENGTH_SHORT).show();
+        load();
+      });
+    }).start();
   }
 
   // ---------- row actions ----------
@@ -365,7 +482,12 @@ class PhoneView extends LinearLayout {
       row.setGravity(Gravity.CENTER_VERTICAL);
       int p = dp(12);
       row.setPadding(p, dp(10), p, dp(10));
-      row.setOnClickListener(v -> numberMenu(num, name));
+      final boolean rec = sub == 1;
+      final int times = rec && r.length > 7 ? Integer.parseInt(r[7]) : 1;
+      if (rec) {
+        row.setOnClickListener(v -> historyDialog(num, name));
+        row.setOnLongClickListener(v -> { confirmDeleteNumber(num, name, times); return true; });
+      } else row.setOnClickListener(v -> numberMenu(num, name));
       TextView av = Ui.text(a, name.substring(0, 1).toUpperCase(), 18, Color.WHITE);
       av.setGravity(Gravity.CENTER);
       av.setBackground(Ui.round(a, r.length > 5 && !r[5].isEmpty() ? Ui.RED : Ui.PURPLE, 22));
@@ -373,7 +495,7 @@ class PhoneView extends LinearLayout {
       LinearLayout t = new LinearLayout(a);
       t.setOrientation(VERTICAL);
       t.setPadding(p, 0, p / 2, 0);
-      TextView n = Ui.text(a, name, 16, Color.BLACK);
+      TextView n = Ui.text(a, name + (times > 1 ? "  (" + times + ")" : ""), 16, Color.BLACK);
       n.setSingleLine(true);
       TextView l = Ui.text(a, line, 12, Color.GRAY);
       l.setSingleLine(true);

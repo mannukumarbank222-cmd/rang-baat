@@ -97,6 +97,15 @@ public class ChatActivity extends Activity {
       startActivity(i);
     });
     bar.addView(video);
+    final TextView more = Ui.text(this, "⋮", 24, Color.WHITE);
+    more.setPadding(Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8));
+    more.setOnClickListener(v -> {
+      android.widget.PopupMenu pm = new android.widget.PopupMenu(this, more);
+      pm.getMenu().add(0, 1, 0, "🗑 चैट हिस्ट्री हटाएँ");
+      pm.setOnMenuItemClickListener(it -> { confirmClear(); return true; });
+      pm.show();
+    });
+    bar.addView(more);
     col.addView(bar);
 
     list = new ListView(this);
@@ -136,15 +145,105 @@ public class ChatActivity extends Activity {
     col.addView(bottom);
     setContentView(col);
 
+    hiddenIds.addAll(prefs().getStringSet("hide_" + chatId, new java.util.HashSet<String>()));
+    clearedAt = prefs().getLong("clear_" + chatId, 0);
+    // the cleared-at mark is also kept on the chat doc (per user), so it follows the user to a new phone
+    db.collection("chats").document(chatId).get().addOnSuccessListener(cd -> {
+      Long c = cd != null ? cd.getLong("cleared_" + me) : null;
+      if (c != null && c > clearedAt) { clearedAt = c; prefs().edit().putLong("clear_" + chatId, c).apply(); showMsgs(); }
+    });
     reg = db.collection("chats").document(chatId).collection("messages").orderBy("t", Query.Direction.ASCENDING).limitToLast(300)
         .addSnapshotListener((qs, e) -> {
           if (e != null) { Toast.makeText(this, "मैसेज लोड नहीं हुए: " + e.getMessage(), Toast.LENGTH_LONG).show(); return; }
           if (qs == null) return;
-          msgs.clear();
-          msgs.addAll(qs.getDocuments());
-          adapter.notifyDataSetChanged();
-          if (!msgs.isEmpty()) list.setSelection(msgs.size() - 1);
+          all.clear();
+          all.addAll(qs.getDocuments());
+          showMsgs();
         });
+  }
+
+  // ---------- deleting messages / history (v1.4) ----------
+  private final List<DocumentSnapshot> all = new ArrayList<>();
+  private final java.util.Set<String> hiddenIds = new java.util.HashSet<>();
+  private long clearedAt;
+
+  private android.content.SharedPreferences prefs() { return getSharedPreferences("chatclear", MODE_PRIVATE); }
+
+  /** Shows messages newer than this user's "cleared" mark, minus ones deleted only for this user. */
+  private void showMsgs() {
+    msgs.clear();
+    for (DocumentSnapshot d : all) {
+      Long t = d.getLong("t");
+      if (t != null && t <= clearedAt) continue;
+      if (hiddenIds.contains(d.getId())) continue;
+      msgs.add(d);
+    }
+    adapter.notifyDataSetChanged();
+    if (!msgs.isEmpty()) list.setSelection(msgs.size() - 1);
+  }
+
+  private void hideForMe(String id) {
+    hiddenIds.add(id);
+    prefs().edit().putStringSet("hide_" + chatId, new java.util.HashSet<>(hiddenIds)).apply();
+    showMsgs();
+  }
+
+  private void messageMenu(final DocumentSnapshot d) {
+    final boolean mine = me.equals(d.getString("from"));
+    final String text = d.getString("text");
+    List<String> items = new ArrayList<>();
+    if (text != null) items.add("📋 कॉपी करें");
+    items.add(mine ? "🗑 मिटाएँ (सबके लिए)" : "🗑 मिटाएँ (मेरे लिए)");
+    if (mine) items.add("🙈 सिर्फ़ मेरे लिए मिटाएँ");
+    final String[] arr = items.toArray(new String[0]);
+    new android.app.AlertDialog.Builder(this).setItems(arr, (x, w) -> {
+      String pick = arr[w];
+      if (pick.startsWith("📋")) {
+        ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("msg", text));
+        Toast.makeText(this, "कॉपी हो गया", Toast.LENGTH_SHORT).show();
+      } else if (pick.startsWith("🙈") || !mine) {
+        hideForMe(d.getId());
+        Toast.makeText(this, "मैसेज आपके लिए मिटा दिया गया", Toast.LENGTH_SHORT).show();
+      } else {
+        new android.app.AlertDialog.Builder(this).setMessage("यह मैसेज दोनों के लिए मिटा दें?")
+            .setPositiveButton("मिटाएँ", (y, z) -> d.getReference().delete()
+                .addOnSuccessListener(ok -> Toast.makeText(this, "🗑 मैसेज मिटा दिया गया", Toast.LENGTH_SHORT).show())
+                .addOnFailureListener(e -> {
+                  hideForMe(d.getId());
+                  Toast.makeText(this, "सर्वर से नहीं मिट पाया — आपके लिए छिपा दिया गया", Toast.LENGTH_LONG).show();
+                }))
+            .setNegativeButton("रद्द", null).show();
+      }
+    }).show();
+  }
+
+  private void confirmClear() {
+    new android.app.AlertDialog.Builder(this).setTitle("🗑 चैट हिस्ट्री हटाएँ")
+        .setMessage(otherName + " के साथ की पूरी चैट आपके फ़ोन से हट जाएगी। आपके भेजे मैसेज सर्वर से भी मिटाने की कोशिश होगी। यह वापस नहीं आएगी।")
+        .setPositiveButton("हटाएँ", (x, w) -> clearHistory())
+        .setNegativeButton("रद्द", null).show();
+  }
+
+  private void clearHistory() {
+    long now = System.currentTimeMillis();
+    clearedAt = now;
+    hiddenIds.clear();
+    prefs().edit().putLong("clear_" + chatId, now).remove("hide_" + chatId).apply();
+    showMsgs();
+    Map<String, Object> m = new HashMap<>();
+    m.put("cleared_" + me, now);
+    db.collection("chats").document(chatId).set(m, SetOptions.merge());
+    // delete my own messages from the server (batched); the other person's stay hidden only for me
+    db.collection("chats").document(chatId).collection("messages").whereEqualTo("from", me).get()
+        .addOnSuccessListener(qs -> {
+          List<DocumentSnapshot> docs = qs.getDocuments();
+          for (int i = 0; i < docs.size(); i += 400) {
+            com.google.firebase.firestore.WriteBatch b = db.batch();
+            for (DocumentSnapshot d : docs.subList(i, Math.min(docs.size(), i + 400))) b.delete(d.getReference());
+            b.commit();
+          }
+        });
+    Toast.makeText(this, "🗑 चैट हिस्ट्री हटा दी गई", Toast.LENGTH_SHORT).show();
   }
 
   private void send() {
@@ -281,7 +380,6 @@ public class ChatActivity extends Activity {
         t = iv;
       } else {
         TextView tv = Ui.text(ChatActivity.this, d.getString("text"), 16, Color.BLACK);
-        tv.setTextIsSelectable(true);
         tv.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.72f));
         t = tv;
       }
@@ -289,6 +387,8 @@ public class ChatActivity extends Activity {
       TextView time = Ui.text(ChatActivity.this, ts != null ? fmt.format(new Date(ts)) : "", 10, Color.GRAY);
       time.setGravity(Gravity.END);
       bubble.addView(t); bubble.addView(time);
+      bubble.setOnLongClickListener(x -> { messageMenu(d); return true; });
+      t.setOnLongClickListener(x -> { messageMenu(d); return true; });
       LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
       row.addView(bubble, bp);
       return row;
