@@ -104,9 +104,10 @@ public class MainActivity extends Activity {
       AuthCredential cred = GoogleAuthProvider.getCredential(acc.getIdToken(), null);
       auth.signInWithCredential(cred).addOnCompleteListener(this, t -> {
         if (t.isSuccessful()) {
-          saveProfile(); showHome();
+          saveProfile();
           // v1.5: spoken Hindi welcome on every fresh Google sign-in (also when switching Gmail)
           if (Welcome.voiceOn(this)) welcome().show(auth.getCurrentUser(), true);
+          showHome();
         }
         else toast("लॉगिन नहीं हुआ: " + (t.getException() != null ? t.getException().getMessage() : ""));
       });
@@ -131,7 +132,7 @@ public class MainActivity extends Activity {
       m.put("uid", u.getUid());
       m.put("name", name);
       m.put("photo", photo);
-      ref.set(m);
+      ref.set(m, SetOptions.merge()); // merge: keep the fcm token field (v1.5)
       myName = name;
       if (meLine != null) meLine.setText("आप: " + name);
     });
@@ -251,6 +252,7 @@ public class MainActivity extends Activity {
 
     listenAll(me.getUid());
     selectTab(0);
+    CallWatchService.start(this); // v1.5: listener for incoming calls runs right after login
     askPermissions();
   }
 
@@ -283,6 +285,10 @@ public class MainActivity extends Activity {
   @Override protected void onResume() {
     super.onResume();
     if (nav != null && auth.getCurrentUser() != null) refreshSection();
+    if (auth.getCurrentUser() != null) {
+      CallWatchService.start(this); // v1.5: make sure the call listener is running
+      if (RingSetup.reopen && nav != null) { RingSetup.reopen = false; RingSetup.show(this); }
+    }
   }
 
   private void selectTab(int k) {
@@ -537,11 +543,12 @@ public class MainActivity extends Activity {
 
   private void showMenu() {
     String[] items = {"✏️ अपना नाम बदलें", "📤 ऐप दोस्तों को भेजें", "ℹ️ ऐप के बारे में", "🚪 लॉग आउट",
-        "🗑 सारी चैट हिस्ट्री हटाएँ", "🔊 स्वागत संदेश सुनें", "⚙️ सेटिंग्स"};
+        "🗑 सारी चैट हिस्ट्री हटाएँ", "🔊 स्वागत संदेश सुनें", "⚙️ सेटिंग्स", "🔔 कॉल की घंटी सेटअप"};
     new AlertDialog.Builder(this).setItems(items, (d, w) -> {
       if (w == 4) { confirmClearAllChats(); return; }
       if (w == 5) { welcome().show(auth.getCurrentUser(), true); return; }
       if (w == 6) { settingsDialog(); return; }
+      if (w == 7) { RingSetup.show(this); return; }
       if (w == 0) renameDialog();
       else if (w == 1) {
         Intent s = new Intent(Intent.ACTION_SEND);
@@ -609,10 +616,10 @@ public class MainActivity extends Activity {
   }
 
   private void startWatch() {
-    Intent s = new Intent(this, CallWatchService.class);
-    try {
-      if (Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s);
-    } catch (Exception ignored) { }
+    CallWatchService.start(this);
+    Push.register();
+    if (welcome != null && welcome.isShowing()) welcome.afterClose = () -> RingSetup.maybeShow(this);
+    else RingSetup.maybeShow(this);
   }
 
   private void removeRegs() {

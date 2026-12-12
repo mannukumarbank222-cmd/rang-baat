@@ -27,6 +27,9 @@ final class Welcome {
   private boolean ready, hindi;
   private String pending;
   private AlertDialog dlg;
+  Runnable afterClose;   // e.g. the ring-setup checklist, shown once the welcome card is closed
+
+  boolean isShowing() { return dlg != null && dlg.isShowing(); }
 
   Welcome(Activity a) { this.a = a; }
 
@@ -67,7 +70,10 @@ final class Welcome {
       again.setOnClickListener(v -> speak(msg)); // keep the card open
       dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(Color.DKGRAY);
     });
-    dlg.setOnDismissListener(x -> stop());
+    dlg.setOnDismissListener(x -> {
+      stop();
+      if (afterClose != null) { Runnable r = afterClose; afterClose = null; try { r.run(); } catch (Exception ignored) { } }
+    });
     try { dlg.show(); } catch (Exception ignored) { }
     if (speak) speak(msg);
   }

@@ -11,6 +11,8 @@ import com.google.firebase.FirebaseOptions;
 
 public class App extends Application {
   static final String CH_CALL = "calls";
+  /** v1.5: fresh channel for ringing Rang Baat calls (old channel settings are frozen on phones that had v1.0–1.4). */
+  static final String CH_RING = "incoming_call_v15";
   static final String CH_WATCH = "watch";
   static final String CH_MSG = "messages";
   static final String CH_PHONE = "phone_in";
@@ -35,6 +37,15 @@ public class App extends Application {
           new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build());
       c.enableVibration(true);
       nm.createNotificationChannel(c);
+      NotificationChannel r = new NotificationChannel(CH_RING, "आने वाली Rang Baat कॉल (घंटी)", NotificationManager.IMPORTANCE_HIGH);
+      r.setDescription("दोस्त की ऑडियो/वीडियो कॉल पर पूरी स्क्रीन और घंटी");
+      // The ringtone + vibration are played (looping) by CallWatchService on the ring stream and stop the
+      // moment the call is answered / declined / cancelled, so the channel itself does not add a second sound.
+      r.setSound(null, null);
+      r.enableVibration(false);
+      r.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+      r.setBypassDnd(true);
+      nm.createNotificationChannel(r);
       NotificationChannel m = new NotificationChannel(CH_MSG, "नए मैसेज", NotificationManager.IMPORTANCE_HIGH);
       nm.createNotificationChannel(m);
       NotificationChannel w = new NotificationChannel(CH_WATCH, "कॉल के लिए तैयार", NotificationManager.IMPORTANCE_MIN);

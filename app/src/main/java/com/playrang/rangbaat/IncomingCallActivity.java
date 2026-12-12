@@ -26,6 +26,7 @@ public class IncomingCallActivity extends Activity {
     super.onCreate(b);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+    if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
     callId = getIntent().getStringExtra("callId");
     final String name = getIntent().getStringExtra("otherName");
     final String other = getIntent().getStringExtra("other");
@@ -57,11 +58,7 @@ public class IncomingCallActivity extends Activity {
     l.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     setContentView(l);
 
-    no.setOnClickListener(v -> {
-      FirebaseFirestore.getInstance().collection("calls").document(callId).update("status", "rejected");
-      done();
-    });
-    yes.setOnClickListener(v -> {
+    final Runnable answer = answerRun = () -> {
       Intent i = new Intent(this, CallActivity.class);
       i.putExtra("caller", false);
       i.putExtra("audio", audio);
@@ -70,9 +67,18 @@ public class IncomingCallActivity extends Activity {
       i.putExtra("otherName", name);
       startActivity(i);
       done();
+    };
+    if (callId == null) { finish(); return; }
+    no.setOnClickListener(v -> {
+      FirebaseFirestore.getInstance().collection("calls").document(callId).update("status", "rejected");
+      done();
     });
+    yes.setOnClickListener(v -> answer.run());
+    // "✔ उठाएँ" pressed on the notification: answer straight away
+    if (getIntent().getBooleanExtra("answer", false)) { answer.run(); return; }
 
-    try {
+    // v1.5: CallWatchService normally rings (looping, with vibration); only ring here if it is not running
+    if (!CallWatchService.serviceRinging()) try {
       tone = RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE));
       if (tone != null) tone.play();
     } catch (Exception ignored) { }
@@ -84,9 +90,16 @@ public class IncomingCallActivity extends Activity {
     });
   }
 
+  private Runnable answerRun;
+
+  @Override protected void onNewIntent(Intent i) {
+    super.onNewIntent(i);
+    if (i != null && i.getBooleanExtra("answer", false) && answerRun != null) answerRun.run();
+  }
+
   private void done() {
     if (tone != null) try { tone.stop(); } catch (Exception ignored) { }
-    CallWatchService.cancelRing(this);
+    CallWatchService.stopRinging(this);
     finish();
   }
 

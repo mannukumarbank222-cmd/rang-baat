@@ -258,6 +258,7 @@ public class CallActivity extends Activity {
         o.put("sdp", sdp.description);
         c.put("offer", o);
         callRef.set(c).addOnSuccessListener(x -> ui.post(() -> {
+          Push.ringCallee(callId); // v1.5: FCM wake-up for a callee whose app is closed (if push server set up)
           watchCall();
           listenCandidates("calleeCandidates");
         })).addOnFailureListener(e -> ui.post(() -> { toast("कॉल नहीं लगी: " + e.getMessage()); hangup(); }));
